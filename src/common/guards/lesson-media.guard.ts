@@ -21,6 +21,9 @@ import {
 } from '../decorators/media-kind.decorator';
 import { ErrorCode } from '../errors/error-codes';
 
+/** Set by the guard: who passed — the author/admin or an approved student. */
+export type MediaRequest = Request & { mediaAccess?: 'manager' | 'student' };
+
 interface Viewer {
   id: string;
   role: Role;
@@ -74,6 +77,7 @@ export class LessonMediaGuard implements CanActivate {
     }
 
     if (viewer.role === Role.ADMIN || lesson.course.authorId === viewer.id) {
+      (request as MediaRequest).mediaAccess = 'manager';
       return true;
     }
 
@@ -88,6 +92,7 @@ export class LessonMediaGuard implements CanActivate {
     if (!hasAccess) {
       throw new ForbiddenException(ErrorCode.SUBSCRIPTION_REQUIRED);
     }
+    (request as MediaRequest).mediaAccess = 'student';
     return true;
   }
 

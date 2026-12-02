@@ -21,6 +21,7 @@ import {
 import type { Request, Response } from 'express';
 import { Role } from '@prisma/client';
 import { MediaKind } from '../../common/decorators/media-kind.decorator';
+import type { MediaRequest } from '../../common/guards/lesson-media.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { Public } from '../../common/decorators/public.decorator';
 import { LessonMediaGuard } from '../../common/guards/lesson-media.guard';
@@ -75,17 +76,26 @@ export class MaterialsController {
     return this.lessonsService.renderMaterialHtml(id);
   }
 
-  @UseGuards(LessonOwnerGuard)
+  @Public()
+  @UseGuards(OptionalJwtAuthGuard, LessonMediaGuard)
+  @MediaKind('material')
   @Get(':id/download')
   @ApiOperation({
-    summary: 'Download the original material file (course author / admin)',
+    summary: 'Download the original material file',
     description:
-      'Students only view materials on the site; the file itself is for the author and admins.',
+      'The author and admins download any material. Students with access download everything except PDFs and PowerPoint slides, which stay view-only (403 OWNERSHIP_REQUIRED).',
   })
+  @ApiQuery({ name: 't', required: false, description: 'Media token' })
   @ApiProduces('application/octet-stream')
   @ApiResponse({ status: 200, description: 'File bytes' })
   @ApiResponse({ status: 403, description: 'OWNERSHIP_REQUIRED' })
-  async download(@Param('id') id: string): Promise<StreamableFile> {
+  async download(
+    @Param('id') id: string,
+    @Req() req: MediaRequest,
+  ): Promise<StreamableFile> {
+    if (req.mediaAccess !== 'manager') {
+      await this.lessonsService.assertStudentMayDownload(id);
+    }
     const { buffer, filename, mimeType } =
       await this.lessonsService.downloadMaterial(id);
 

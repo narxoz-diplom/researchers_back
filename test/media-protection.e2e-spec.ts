@@ -400,6 +400,69 @@ describe('Lesson media is view-only on the site (e2e)', () => {
     expect(authorId).toBeTruthy();
   });
 
+  it('students download any material except PDFs and slides', async () => {
+    const lessonFolder = `courses/${courseId}/lessons/${lessonId}`;
+    const relativeCsv = `${lessonFolder}/materials/e2e-data.csv`;
+    const csv = Buffer.from('age,score\n33,40.7\n50,37.2\n');
+    writeFileSync(join(process.cwd(), 'uploads', relativeCsv), csv);
+    const created = await http()
+      .post(`/api/v1/lessons/${lessonId}/materials`)
+      .set('Authorization', `Bearer ${authorToken}`)
+      .send({
+        title: 'hearing_test.csv',
+        cloudinaryPublicId: `${lessonFolder}/materials/e2e-data-${Date.now()}`,
+        url: `http://localhost:8080/api/v1/media/files/${relativeCsv}`,
+        mimeType: 'text/csv',
+        sizeBytes: csv.length,
+      })
+      .expect(201);
+    const csvId = (created.body as { id: string }).id;
+
+    const student = await approvedStudent();
+    const lesson = (await lessonFor(student.token)) as unknown as {
+      materials: { id: string; downloadable: boolean }[];
+    };
+    expect(lesson.materials.find((m) => m.id === csvId)?.downloadable).toBe(
+      true,
+    );
+    expect(
+      lesson.materials.find((m) => m.id === materialId)?.downloadable,
+    ).toBe(false);
+
+    const file = await http()
+      .get(`/api/v1/materials/${csvId}/download`)
+      .set('Authorization', `Bearer ${student.token}`)
+      .expect(200);
+    expect(file.headers['content-disposition']).toMatch(/^attachment/);
+    expect(file.text).toContain('age,score');
+
+    await http()
+      .get(`/api/v1/materials/${materialId}/download`)
+      .set('Authorization', `Bearer ${student.token}`)
+      .expect(403);
+
+    const stranger = await registerVerified(app, {
+      email: uniqueEmail('csv-stranger'),
+      password: 'Password1!',
+      fullName: 'No Access',
+      role: 'SUBSCRIBER',
+    });
+    await http()
+      .get(`/api/v1/materials/${csvId}/download`)
+      .set(
+        'Authorization',
+        `Bearer ${(stranger.body as { accessToken: string }).accessToken}`,
+      )
+      .expect(403);
+    await http().get(`/api/v1/materials/${csvId}/download`).expect(403);
+
+    // The author still downloads everything.
+    await http()
+      .get(`/api/v1/materials/${materialId}/download`)
+      .set('Authorization', `Bearer ${authorToken}`)
+      .expect(200);
+  });
+
   it('delivery diagnostics for a material are admin-only and report each path', async () => {
     const report = await http()
       .get(`/api/v1/materials/${materialId}/diagnose`)
@@ -408,7 +471,8 @@ describe('Lesson media is view-only on the site (e2e)', () => {
     const body = report.body as Record<string, string>;
     expect(body.cloudinaryConfigured).toBe('false');
     expect(body.publicId).toBeTruthy();
-    expect(body.direct).toMatch(/^HTTP|^ERROR|^skipped/);
+    // Local uploads are read from disk; Cloudinary paths are not probed.
+    expect(body.localFile).toMatch(/^ok bytes=\d+/);
 
     await http()
       .get(`/api/v1/materials/${materialId}/diagnose`)

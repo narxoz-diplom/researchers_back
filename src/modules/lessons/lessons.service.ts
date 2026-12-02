@@ -2,6 +2,7 @@ import {
   BadGatewayException,
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Inject,
   Injectable,
   NotFoundException,
@@ -41,6 +42,7 @@ import { UpdateLessonDto } from './dto/update-lesson.dto';
 import { UpdateVideoDto } from './dto/update-video.dto';
 import {
   canRenderMaterialAsHtml,
+  isDownloadableDataFile,
   toLessonDetail,
   toLessonMaterial,
   toLessonSummary,
@@ -430,6 +432,17 @@ export class LessonsService {
       filename: material.title,
       mimeType: material.mimeType || 'application/octet-stream',
     };
+  }
+
+  /** Students may download anything except PDFs and PowerPoint slides. */
+  async assertStudentMayDownload(id: string): Promise<void> {
+    const material = await this.lessonsRepository.findMaterialById(id);
+    if (!material) {
+      throw new NotFoundException('Material not found');
+    }
+    if (!isDownloadableDataFile(material)) {
+      throw new ForbiddenException(ErrorCode.OWNERSHIP_REQUIRED);
+    }
   }
 
   /** Admin diagnostics: which delivery path works for this material's file. */

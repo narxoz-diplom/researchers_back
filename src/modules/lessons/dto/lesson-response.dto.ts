@@ -73,6 +73,12 @@ export class LessonMaterialResponseDto {
   })
   htmlUrl?: string;
 
+  @ApiProperty({
+    description:
+      'Whether this viewer may download the file via /materials/:id/download: always for the author and admins; students download everything except PDFs and PowerPoint slides (view-only).',
+  })
+  downloadable: boolean;
+
   @ApiProperty()
   mimeType: string;
 

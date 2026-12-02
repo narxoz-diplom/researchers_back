@@ -19,6 +19,30 @@ const MANAGER_OPTIONS: LessonMediaOptions = { includeSourceUrls: true };
 const DOCX_MIME =
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
+/**
+ * Students download every material except PDFs and PowerPoint slides, which
+ * stay view-only on the site. The author and admins download everything.
+ */
+const VIEW_ONLY_EXTENSIONS = new Set(['pdf', 'pptx', 'ppt']);
+const VIEW_ONLY_MIME =
+  /^application\/(pdf|vnd\.ms-powerpoint|vnd\.openxmlformats-officedocument\.presentationml\.)/i;
+
+export function isDownloadableDataFile(material: {
+  title: string;
+  url?: string;
+  mimeType?: string;
+}): boolean {
+  const ext = (name: string) =>
+    name.toLowerCase().split('?')[0].split('.').pop() ?? '';
+  if (material.mimeType && VIEW_ONLY_MIME.test(material.mimeType)) {
+    return false;
+  }
+  if (VIEW_ONLY_EXTENSIONS.has(ext(material.title))) {
+    return false;
+  }
+  return !(material.url && VIEW_ONLY_EXTENSIONS.has(ext(material.url)));
+}
+
 /** Formats the API can render as HTML for in-page reading. */
 export function canRenderMaterialAsHtml(mimeType: string): boolean {
   return mimeType === DOCX_MIME;
@@ -97,5 +121,6 @@ export function toLessonMaterial(
       : {}),
     mimeType: material.mimeType,
     sizeBytes: material.sizeBytes.toString(),
+    downloadable: options.includeSourceUrls || isDownloadableDataFile(material),
   };
 }
