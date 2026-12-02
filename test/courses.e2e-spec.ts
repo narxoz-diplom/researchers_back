@@ -184,6 +184,95 @@ describe('Courses (e2e)', () => {
       .expect(403);
   });
 
+  it('admin lists, edits, reassigns and deletes an author course', async () => {
+    const http = () => request(app.getHttpServer());
+    const created = await http()
+      .post('/api/v1/courses')
+      .set('Authorization', `Bearer ${authorToken}`)
+      .send({ title: 'Author owned', description: 'x', category: 'tools' })
+      .expect(201);
+    const id = (created.body as { id: string }).id;
+
+    // Studio: an admin sees every course with scope=all; an author only theirs.
+    const all = await http()
+      .get('/api/v1/courses/mine?scope=all')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+    expect((all.body as { id: string }[]).some((c) => c.id === id)).toBe(true);
+    const adminOwn = await http()
+      .get('/api/v1/courses/mine')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+    expect((adminOwn.body as { id: string }[]).some((c) => c.id === id)).toBe(
+      false,
+    );
+    const authorAll = await http()
+      .get('/api/v1/courses/mine?scope=all')
+      .set('Authorization', `Bearer ${authorToken}`)
+      .expect(200);
+    expect(
+      (authorAll.body as { author: { fullName: string } }[]).every(
+        (c) => c.author.fullName === 'Course Author',
+      ),
+    ).toBe(true);
+
+    await http()
+      .patch(`/api/v1/courses/${id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ title: 'Edited by admin' })
+      .expect(200);
+
+    const second = await registerVerified(app, {
+      email: `author2-${Date.now()}@test.local`,
+      password: 'Password1!',
+      fullName: 'Second Author',
+      role: 'AUTHOR',
+    });
+    const secondId = (second.body as { user: { id: string } }).user.id;
+    const secondToken = (second.body as { accessToken: string }).accessToken;
+
+    // The owner cannot give the course away; the admin can.
+    await http()
+      .patch(`/api/v1/courses/${id}`)
+      .set('Authorization', `Bearer ${authorToken}`)
+      .send({ authorId: secondId })
+      .expect(403);
+    await http()
+      .patch(`/api/v1/courses/${id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ authorId: 'nobody' })
+      .expect(400);
+    const moved = await http()
+      .patch(`/api/v1/courses/${id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ authorId: secondId })
+      .expect(200);
+    expect((moved.body as { author: { id: string } }).author.id).toBe(secondId);
+    expect((moved.body as { title: string }).title).toBe('Edited by admin');
+
+    await http()
+      .patch(`/api/v1/courses/${id}`)
+      .set('Authorization', `Bearer ${authorToken}`)
+      .send({ title: 'Not mine anymore' })
+      .expect(403);
+    const secondMine = await http()
+      .get('/api/v1/courses/mine')
+      .set('Authorization', `Bearer ${secondToken}`)
+      .expect(200);
+    expect((secondMine.body as { id: string }[]).some((c) => c.id === id)).toBe(
+      true,
+    );
+
+    await http()
+      .delete(`/api/v1/courses/${id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(204);
+    await http()
+      .get(`/api/v1/courses/${id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(404);
+  });
+
   it('subscriber cannot create courses', async () => {
     await request(app.getHttpServer())
       .post('/api/v1/courses')

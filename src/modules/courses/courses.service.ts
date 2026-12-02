@@ -63,8 +63,15 @@ export class CoursesService {
     };
   }
 
-  async listMine(user: JwtPayloadUser): Promise<CourseListItemDto[]> {
-    const courses = await this.coursesRepository.findMine(user.id);
+  /** Studio list: own courses; an admin may ask for every course (scope=all). */
+  async listMine(
+    user: JwtPayloadUser,
+    scope?: string,
+  ): Promise<CourseListItemDto[]> {
+    const all = scope === 'all' && user.role === Role.ADMIN;
+    const courses = await this.coursesRepository.findMine(
+      all ? undefined : user.id,
+    );
     return courses.map(toCourseListItem);
   }
 
@@ -117,7 +124,14 @@ export class CoursesService {
       throw new NotFoundException('Course not found');
     }
 
+    // Only an admin may hand a course over to another author.
+    const authorId =
+      dto.authorId !== undefined && dto.authorId !== existing.authorId
+        ? await this.resolveAuthorId(user, dto.authorId)
+        : undefined;
+
     const course = await this.coursesRepository.update(id, {
+      ...(authorId ? { authorId } : {}),
       title: dto.title,
       description: dto.description,
       coverUrl: dto.coverUrl,
@@ -166,9 +180,11 @@ export class CoursesService {
 
     const publicIds =
       await this.coursesRepository.findMediaPublicIdsByCourseId(id);
-    await this.mediaService.deleteCourseAssets(publicIds);
-    this.lessonIndexService.scheduleDeleteCourseVectors(id);
     await this.coursesRepository.delete(id);
+    this.lessonIndexService.scheduleDeleteCourseVectors(id);
+    // Storage cleanup after the course is gone: a Cloudinary error must not
+    // keep a course the admin asked to delete.
+    await this.mediaService.deleteCourseAssets(publicIds);
   }
 
   private async changeStatus(

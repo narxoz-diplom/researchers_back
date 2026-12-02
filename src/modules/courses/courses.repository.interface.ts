@@ -19,6 +19,7 @@ export interface CreateCoursePayload {
 }
 
 export interface UpdateCoursePayload {
+  authorId?: string;
   title?: string;
   description?: string;
   coverUrl?: string | null;
@@ -54,7 +55,8 @@ export interface ICoursesRepository {
   findPublished(
     params: SearchPublishedParams,
   ): Promise<{ data: CourseListRow[]; total: number }>;
-  findMine(authorId: string): Promise<CourseListRow[]>;
+  /** Courses of one author, or every course when authorId is omitted (admin). */
+  findMine(authorId?: string): Promise<CourseListRow[]>;
   create(input: CreateCoursePayload): Promise<CourseWithAuthor>;
   update(id: string, input: UpdateCoursePayload): Promise<CourseWithAuthor>;
   updateStatus(id: string, status: CourseStatus): Promise<CourseWithAuthor>;

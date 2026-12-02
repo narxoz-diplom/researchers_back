@@ -71,9 +71,9 @@ export class PrismaCoursesRepository implements ICoursesRepository {
     return { data, total };
   }
 
-  findMine(authorId: string): Promise<CourseListRow[]> {
+  findMine(authorId?: string): Promise<CourseListRow[]> {
     return this.prisma.course.findMany({
-      where: { authorId },
+      where: authorId ? { authorId } : {},
       include: {
         author: { select: { id: true, fullName: true } },
         _count: { select: { lessons: true } },
@@ -111,6 +111,7 @@ export class PrismaCoursesRepository implements ICoursesRepository {
     return this.prisma.course.update({
       where: { id },
       data: {
+        ...(input.authorId !== undefined ? { authorId: input.authorId } : {}),
         ...(input.title !== undefined ? { title: input.title } : {}),
         ...(input.description !== undefined
           ? { description: input.description }

@@ -63,7 +63,7 @@ export class CreateCourseDto {
 
   @ApiPropertyOptional({
     description:
-      'Admins only: create the course on behalf of this author (an approved AUTHOR). Ignored for authors.',
+      'Admins only: the approved AUTHOR (or admin) who owns the course — on create, the course is made for them; on update, it is handed over to them. Authors get 403 for another id.',
   })
   @IsOptional()
   @IsString()

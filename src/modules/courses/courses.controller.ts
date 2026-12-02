@@ -14,6 +14,7 @@ import {
 import {
   ApiBearerAuth,
   ApiOperation,
+  ApiQuery,
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
@@ -53,10 +54,17 @@ export class CoursesController {
   @AllowPendingAuthor()
   @Roles(Role.AUTHOR, Role.ADMIN)
   @Get('mine')
-  @ApiOperation({ summary: 'Author courses (all statuses)' })
+  @ApiOperation({
+    summary:
+      'Author courses (all statuses); scope=all lists every course (admin)',
+  })
+  @ApiQuery({ name: 'scope', required: false, enum: ['all'] })
   @ApiResponse({ status: 200, type: [CourseListItemDto] })
-  listMine(@CurrentUser() user: JwtPayloadUser): Promise<CourseListItemDto[]> {
-    return this.coursesService.listMine(user);
+  listMine(
+    @CurrentUser() user: JwtPayloadUser,
+    @Query('scope') scope?: string,
+  ): Promise<CourseListItemDto[]> {
+    return this.coursesService.listMine(user, scope);
   }
 
   @Public()

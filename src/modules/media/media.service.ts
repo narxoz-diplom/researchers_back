@@ -234,16 +234,32 @@ export class MediaService implements OnModuleInit {
     });
   }
 
+  /**
+   * Best effort: Cloudinary takes at most 100 ids per call, and a storage
+   * error is logged rather than thrown (the course is already deleted).
+   */
   async deleteCourseAssets(publicIds: {
     videoIds: string[];
     rawIds: string[];
     imageIds: string[];
   }): Promise<void> {
-    await Promise.all([
-      this.deleteByPublicIds(publicIds.videoIds, UploadResourceType.VIDEO),
-      this.deleteByPublicIds(publicIds.rawIds, UploadResourceType.RAW),
-      this.deleteByPublicIds(publicIds.imageIds, UploadResourceType.IMAGE),
-    ]);
+    const groups: [string[], UploadResourceType][] = [
+      [publicIds.videoIds, UploadResourceType.VIDEO],
+      [publicIds.rawIds, UploadResourceType.RAW],
+      [publicIds.imageIds, UploadResourceType.IMAGE],
+    ];
+    for (const [ids, type] of groups) {
+      for (let i = 0; i < ids.length; i += 100) {
+        const chunk = ids.slice(i, i + 100);
+        await this.deleteByPublicIds(chunk, type).catch((error: unknown) => {
+          this.logger.warn(
+            `Course asset cleanup failed (${type}, ${chunk.length} ids): ${
+              error instanceof Error ? error.message : JSON.stringify(error)
+            }`,
+          );
+        });
+      }
+    }
   }
 
   /**
