@@ -33,6 +33,7 @@ export const ErrorCode = {
   MAIL_NOT_CONFIGURED: 'MAIL_NOT_CONFIGURED',
   MAIL_DELIVERY_FAILED: 'MAIL_DELIVERY_FAILED',
   MEDIA_UNAVAILABLE: 'MEDIA_UNAVAILABLE',
+  INVALID_YOUTUBE_URL: 'INVALID_YOUTUBE_URL',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];

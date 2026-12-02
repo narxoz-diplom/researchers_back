@@ -296,6 +296,14 @@ export class MediaService implements OnModuleInit {
       }
     };
 
+    // Local uploads (dev, or prod without Cloudinary) are read from disk; the
+    // public HTTP route to lesson files is closed on purpose.
+    const local = await this.readLocalUploadFile(storedUrl).catch(() => null);
+    if (local) {
+      report.localFile = `ok bytes=${local.length}`;
+      return report;
+    }
+
     if (/^https?:\/\//i.test(storedUrl.trim())) {
       await probe('direct', storedUrl.trim());
     } else {

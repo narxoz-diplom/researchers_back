@@ -267,7 +267,7 @@ export class LessonsService {
 
     const parsed = parseYoutubeUrl(dto.youtubeUrl);
     if (!parsed) {
-      throw new BadRequestException('Invalid YouTube URL');
+      throw new BadRequestException(ErrorCode.INVALID_YOUTUBE_URL);
     }
 
     const orderNumber =
