@@ -15,7 +15,9 @@ import {
 } from './lessons.repository.interface';
 
 const lessonInclude = {
-  course: { select: { id: true, authorId: true, status: true } },
+  course: {
+    select: { id: true, authorId: true, status: true, priceCents: true },
+  },
   videos: { orderBy: { orderNumber: 'asc' as const } },
   materials: true,
   vectorIndexErrors: {

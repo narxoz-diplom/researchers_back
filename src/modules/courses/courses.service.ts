@@ -93,9 +93,13 @@ export class CoursesService {
 
     this.assertCanViewCourse(course.status, isEditor);
 
-    const hasAccess = user
-      ? isEditor || (await this.resolveStudentAccess(course.id, user))
-      : false;
+    // Free published courses are open to everyone, sign-in included.
+    const isFree =
+      course.priceCents === 0 && course.status === CourseStatus.PUBLISHED;
+    const hasAccess =
+      isEditor ||
+      isFree ||
+      (user ? await this.resolveStudentAccess(course.id, user) : false);
     const includeUnpublished = isEditor;
     const myEnrollment = user
       ? await this.enrollmentsService.getMyEnrollmentForCourse(course.id, user)

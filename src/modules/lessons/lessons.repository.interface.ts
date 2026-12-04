@@ -48,13 +48,13 @@ export interface AttachMaterialPayload {
 
 export type LessonWithCourse = Prisma.LessonGetPayload<{
   include: {
-    course: { select: { id: true; authorId: true; status: true } };
+    course: { select: { id: true; authorId: true; status: true; priceCents: true } };
   };
 }>;
 
 export type LessonWithMedia = Prisma.LessonGetPayload<{
   include: {
-    course: { select: { id: true; authorId: true; status: true } };
+    course: { select: { id: true; authorId: true; status: true; priceCents: true } };
     videos: { orderBy: { orderNumber: 'asc' } };
     materials: true;
     vectorIndexErrors: { orderBy: { createdAt: 'desc' }; take: 1 };
@@ -73,7 +73,7 @@ export type MaterialWithLesson = Prisma.LessonMaterialGetPayload<{
   include: {
     lesson: {
       include: {
-        course: { select: { id: true; authorId: true; status: true } };
+        course: { select: { id: true; authorId: true; status: true; priceCents: true } };
       };
     };
   };

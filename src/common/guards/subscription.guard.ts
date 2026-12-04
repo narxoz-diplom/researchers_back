@@ -6,7 +6,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Role } from '@prisma/client';
+import { CourseStatus, Role } from '@prisma/client';
 import { Request } from 'express';
 import { LESSONS_REPOSITORY } from '../../modules/lessons/lessons.constants';
 import type { ILessonsRepository } from '../../modules/lessons/lessons.repository.interface';
@@ -40,6 +40,15 @@ export class SubscriptionGuard implements CanActivate {
     const lesson = await this.lessonsRepository.findByIdWithCourse(lessonId);
     if (!lesson) {
       throw new NotFoundException('Lesson not found');
+    }
+
+    // Free published courses are open to everyone, sign-in included.
+    if (
+      lesson.isPublished &&
+      lesson.course.status === CourseStatus.PUBLISHED &&
+      lesson.course.priceCents === 0
+    ) {
+      return true;
     }
 
     // Published = listed in the course program. The content itself is paid:
