@@ -7,12 +7,21 @@ export class RegisterResponseDto {
   @ApiProperty({
     example: 'AWAIT_ADMIN_APPROVAL',
     description:
-      'The account was created and waits for an administrator to confirm it; no email is sent at this point.',
+      'The account was created. It becomes active when the user follows the emailed confirmation link, or when an administrator confirms it.',
   })
   message: 'AWAIT_ADMIN_APPROVAL';
 
   @ApiProperty()
   email: string;
+
+  @ApiPropertyOptional({ description: DEV_VERIFY_URL_DESCRIPTION })
+  devVerifyUrl?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Set when the confirmation email could not be sent; the admin can still activate the account.',
+  })
+  mailFailed?: true;
 }
 
 export class VerificationSentResponseDto {

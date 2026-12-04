@@ -84,14 +84,19 @@ export class CoursesService {
       throw new NotFoundException('Course not found');
     }
 
-    this.assertCanViewCourse(course.status, course.authorId, user);
+    // Co-authors manage the course like its owner.
+    const isEditor = user
+      ? user.role === Role.ADMIN ||
+        course.authorId === user.id ||
+        course.coAuthors.some((c) => c.user.id === user.id)
+      : false;
+
+    this.assertCanViewCourse(course.status, isEditor);
 
     const hasAccess = user
-      ? await this.resolveHasAccess(course.id, course.authorId, user)
+      ? isEditor || (await this.resolveStudentAccess(course.id, user))
       : false;
-    const includeUnpublished = user
-      ? user.role === Role.ADMIN || course.authorId === user.id
-      : false;
+    const includeUnpublished = isEditor;
     const myEnrollment = user
       ? await this.enrollmentsService.getMyEnrollmentForCourse(course.id, user)
       : null;
@@ -241,9 +246,10 @@ export class CoursesService {
   }
 
   /**
-   * Co-authors are shown on the course but keep no edit rights.
-   * Each must be able to own a course (admin or approved author); the owner is
-   * never duplicated into the list. `undefined` leaves the stored list as is.
+   * Co-authors edit the course like its owner (only ownership transfer stays
+   * admin-only). Each must be able to own a course (admin or approved author);
+   * the owner is never duplicated into the list. `undefined` leaves the stored
+   * list as is.
    */
   private async resolveCoAuthorIds(
     ownerId: string,
@@ -276,12 +282,8 @@ export class CoursesService {
     return ids;
   }
 
-  private assertCanViewCourse(
-    status: CourseStatus,
-    authorId: string,
-    user: JwtPayloadUser | null,
-  ): void {
-    if (user && (user.role === Role.ADMIN || authorId === user.id)) {
+  private assertCanViewCourse(status: CourseStatus, isEditor: boolean): void {
+    if (isEditor) {
       return;
     }
 
@@ -290,15 +292,10 @@ export class CoursesService {
     }
   }
 
-  private async resolveHasAccess(
+  private async resolveStudentAccess(
     courseId: string,
-    authorId: string,
     user: JwtPayloadUser,
   ): Promise<boolean> {
-    if (user.role === Role.ADMIN || authorId === user.id) {
-      return true;
-    }
-
     if (user.role === Role.SUBSCRIBER) {
       return this.enrollmentsService.hasApprovedAccess(user.id, courseId);
     }

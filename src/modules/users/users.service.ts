@@ -201,7 +201,9 @@ export class UsersService {
   /** For users whose confirmation email never arrived. */
   async verifyEmailByAdmin(
     id: string,
-  ): Promise<UserResponseDto & { approvalMailSent: boolean; approvalMailError?: string }> {
+  ): Promise<
+    UserResponseDto & { approvalMailSent: boolean; approvalMailError?: string }
+  > {
     const user = await this.findUserOrThrow(id);
     if (user.emailVerified) {
       return { ...toUserResponse(user), approvalMailSent: false };

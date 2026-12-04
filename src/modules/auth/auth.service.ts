@@ -79,9 +79,22 @@ export class AuthService {
       },
     });
 
-    // Accounts are activated by an admin, not by an email link: the user is told
-    // their request went to the administrator, and the admin confirms it from the
-    // Users page (which also sends the approval letter).
+    // Two activation paths: the user may confirm the account from the emailed
+    // link themselves, or wait for the admin, who is notified of every signup
+    // and confirms it from the Users page (which also sends the approval letter).
+    let verifyUrl: string | undefined;
+    let mailFailed: true | undefined;
+    try {
+      verifyUrl = await this.sendVerificationEmail(user);
+    } catch (error) {
+      mailFailed = true;
+      const detail = error instanceof Error ? error.message : String(error);
+      this.logger.error(
+        `Verification mail for ${user.email} failed: ${detail}`,
+      );
+    }
+
+    this.notifyAdminOfRegistration(user);
     if (application) {
       this.authorsService.notifyNewApplication(
         user,
@@ -93,7 +106,42 @@ export class AuthService {
     return {
       message: 'AWAIT_ADMIN_APPROVAL',
       email: user.email,
+      ...(verifyUrl ? this.devVerifyUrl(verifyUrl) : {}),
+      ...(mailFailed ? { mailFailed } : {}),
     };
+  }
+
+  /** Every signup is announced to the platform owner's mailbox. */
+  private notifyAdminOfRegistration(user: User): void {
+    const to = this.configService.get<string>(
+      'REGISTRATION_NOTIFY_EMAIL',
+      'akbayanbekarystankyzy@gmail.com',
+    );
+    if (!to) {
+      return;
+    }
+    const frontendUrl = this.configService
+      .get<string>('FRONTEND_URL', 'http://localhost:5173')
+      .replace(/\/$/, '');
+    const body = [
+      'Сайтта жаңа қолданушы тіркелді.',
+      '',
+      `Аты-жөні: ${user.fullName}`,
+      `Email: ${user.email}`,
+      `Рөлі: ${user.role === Role.AUTHOR ? 'Автор' : 'Оқырман'}`,
+      '',
+      `Тіркелуді растау: ${frontendUrl}/admin/users`,
+    ].join('\n');
+    void this.mailService
+      .sendTemplatedEmail({
+        to,
+        subject: `Жаңа тіркелу: ${user.fullName}`,
+        body,
+      })
+      .catch((err: unknown) => {
+        const message = err instanceof Error ? err.message : String(err);
+        this.logger.error(`Registration notification error: ${message}`);
+      });
   }
 
   async login(dto: LoginDto): Promise<AuthResponseDto> {

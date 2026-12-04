@@ -14,6 +14,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { JwtPayloadUser } from '../decorators/current-user.decorator';
 import { ErrorCode } from '../errors/error-codes';
 import { assertApprovedAuthor } from './author-approval';
+import { isCoAuthor } from './course-editing';
 
 @Injectable()
 export class CourseOwnerGuard implements CanActivate {
@@ -55,7 +56,10 @@ export class CourseOwnerGuard implements CanActivate {
       throw new NotFoundException('Course not found');
     }
 
-    if (course.authorId !== user.id) {
+    if (
+      course.authorId !== user.id &&
+      !(await isCoAuthor(this.prisma, course.id, user.id))
+    ) {
       throw new ForbiddenException(ErrorCode.OWNERSHIP_REQUIRED);
     }
 

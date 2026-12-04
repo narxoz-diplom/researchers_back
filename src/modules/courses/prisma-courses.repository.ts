@@ -88,7 +88,10 @@ export class PrismaCoursesRepository implements ICoursesRepository {
 
   findMine(authorId?: string): Promise<CourseListRow[]> {
     return this.prisma.course.findMany({
-      where: authorId ? { authorId } : {},
+      // Own courses and those the user co-authors: both are editable.
+      where: authorId
+        ? { OR: [{ authorId }, { coAuthors: { some: { userId: authorId } } }] }
+        : {},
       include: {
         ...COURSE_AUTHORS_INCLUDE,
         _count: { select: { lessons: true } },

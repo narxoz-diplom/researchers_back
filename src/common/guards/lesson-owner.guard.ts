@@ -16,6 +16,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { JwtPayloadUser } from '../decorators/current-user.decorator';
 import { ErrorCode } from '../errors/error-codes';
 import { assertApprovedAuthor } from './author-approval';
+import { isCoAuthor } from './course-editing';
 
 @Injectable()
 export class LessonOwnerGuard implements CanActivate {
@@ -44,21 +45,24 @@ export class LessonOwnerGuard implements CanActivate {
     // A revoked or not yet approved author cannot change even their own courses.
     await assertApprovedAuthor(this.prisma, user);
 
-    const authorId = await this.resolveCourseAuthorId(request);
-    if (!authorId) {
+    const course = await this.resolveCourse(request);
+    if (!course) {
       throw new ForbiddenException();
     }
 
-    if (authorId !== user.id) {
+    if (
+      course.authorId !== user.id &&
+      !(await isCoAuthor(this.prisma, course.id, user.id))
+    ) {
       throw new ForbiddenException(ErrorCode.OWNERSHIP_REQUIRED);
     }
 
     return true;
   }
 
-  private async resolveCourseAuthorId(
+  private async resolveCourse(
     request: Request,
-  ): Promise<string | null> {
+  ): Promise<{ id: string; authorId: string } | null> {
     const courseIdRaw = request.params.courseId;
     const courseId = Array.isArray(courseIdRaw) ? courseIdRaw[0] : courseIdRaw;
     if (courseId) {
@@ -66,7 +70,7 @@ export class LessonOwnerGuard implements CanActivate {
       if (!course) {
         throw new NotFoundException('Course not found');
       }
-      return course.authorId;
+      return { id: course.id, authorId: course.authorId };
     }
 
     const resourceIdRaw = request.params.id ?? request.params.lessonId;
@@ -79,17 +83,17 @@ export class LessonOwnerGuard implements CanActivate {
 
     const lesson = await this.lessonsRepository.findByIdWithCourse(resourceId);
     if (lesson) {
-      return lesson.course.authorId;
+      return lesson.course;
     }
 
     const video = await this.lessonsRepository.findVideoById(resourceId);
     if (video) {
-      return video.lesson.course.authorId;
+      return video.lesson.course;
     }
 
     const material = await this.lessonsRepository.findMaterialById(resourceId);
     if (material) {
-      return material.lesson.course.authorId;
+      return material.lesson.course;
     }
 
     throw new NotFoundException('Resource not found');

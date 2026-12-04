@@ -20,6 +20,7 @@ import {
   MediaKindValue,
 } from '../decorators/media-kind.decorator';
 import { ErrorCode } from '../errors/error-codes';
+import { isCoAuthor } from './course-editing';
 
 /** Set by the guard: who passed — the author/admin or an approved student. */
 export type MediaRequest = Request & { mediaAccess?: 'manager' | 'student' };
@@ -76,7 +77,11 @@ export class LessonMediaGuard implements CanActivate {
       throw new ForbiddenException(ErrorCode.SUBSCRIPTION_REQUIRED);
     }
 
-    if (viewer.role === Role.ADMIN || lesson.course.authorId === viewer.id) {
+    if (
+      viewer.role === Role.ADMIN ||
+      lesson.course.authorId === viewer.id ||
+      (await isCoAuthor(this.prisma, lesson.course.id, viewer.id))
+    ) {
       (request as MediaRequest).mediaAccess = 'manager';
       return true;
     }
