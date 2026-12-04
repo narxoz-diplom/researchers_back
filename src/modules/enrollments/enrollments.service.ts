@@ -4,8 +4,10 @@ import {
   ForbiddenException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import {
   CourseEnrollment,
   CourseEnrollmentStatus,
@@ -45,6 +47,7 @@ import {
   toMyEnrollmentWithCourseDto,
   toPaymentEnrollmentDto,
 } from './enrollment.mapper';
+import { MailService } from '../mail/mail.service';
 import { TelegramService } from '../telegram/telegram.service';
 
 /** Upper bound for the running total of one enrollment (fits Postgres INT). */
@@ -75,11 +78,15 @@ type Tx = Prisma.TransactionClient;
 
 @Injectable()
 export class EnrollmentsService {
+  private readonly logger = new Logger(EnrollmentsService.name);
+
   constructor(
     @Inject(ENROLLMENTS_REPOSITORY)
     private readonly enrollmentsRepository: IEnrollmentsRepository,
     private readonly prisma: PrismaService,
     private readonly telegramService: TelegramService,
+    private readonly mailService: MailService,
+    private readonly configService: ConfigService,
   ) {}
 
   async hasApprovedAccess(userId: string, courseId: string): Promise<boolean> {
@@ -482,17 +489,110 @@ export class EnrollmentsService {
       throw new BadRequestException(errorCode);
     }
 
+    const journalEntry = entry(enrollment);
     await this.transitionAs(
       enrollment,
       typeof data === 'function' ? data(enrollment) : data,
-      entry(enrollment),
+      journalEntry,
     );
 
     const row = await this.prisma.courseEnrollment.findUniqueOrThrow({
       where: { id: enrollment.id },
-      include: { user: { select: { id: true, email: true, fullName: true } } },
+      include: {
+        user: { select: { id: true, email: true, fullName: true } },
+        course: { select: { title: true } },
+      },
     });
+    this.notifyStudentOfDecision(row, journalEntry);
     return toCourseEnrollmentDto(row);
+  }
+
+  /** The student is told by email what the author/admin decided. */
+  private notifyStudentOfDecision(
+    row: CourseEnrollment & {
+      user: { email: string; fullName: string } | null;
+      course: { title: string };
+    },
+    entry: JournalEntry,
+  ): void {
+    const student = row.user;
+    if (!student?.email) {
+      return;
+    }
+    const frontendUrl = this.configService
+      .get<string>('FRONTEND_URL', 'http://localhost:5173')
+      .replace(/\/$/, '');
+    const title = row.course.title;
+    const tenge = (cents: number | null | undefined) =>
+      `${Math.round((cents ?? 0) / 100).toLocaleString('ru-RU')} ₸`;
+
+    let subject: string;
+    let lines: string[];
+    switch (entry.type) {
+      case EnrollmentEventType.APPROVED:
+        subject = `Курсқа қолжетімділік ашылды — ${title}`;
+        lines = [
+          `Сәлеметсіз бе, ${student.fullName}!`,
+          '',
+          `«${title}» курсына төлеміңіз расталып, қолжетімділік ашылды.`,
+          '',
+          `Курсты бастау: ${frontendUrl}/courses/${row.courseId}`,
+          '',
+          'Сәттілік тілейміз!',
+          'Researchers.kz',
+        ];
+        break;
+      case EnrollmentEventType.MORE_PAYMENT_REQUESTED:
+        subject = `Қосымша төлем қажет — ${title}`;
+        lines = [
+          `Сәлеметсіз бе, ${student.fullName}!`,
+          '',
+          `«${title}» курсына төлеміңізді тексеру кезінде қосымша төлем қажет екені анықталды.`,
+          ...(entry.note ? ['', `Әкімші ескертпесі: ${entry.note}`] : []),
+          '',
+          `Төлемді аяқтау: ${frontendUrl}/checkout?courseId=${row.courseId}`,
+          'Төлем чегін WhatsApp-қа жіберіңіз: +7 777 155 05 44',
+          '',
+          'Researchers.kz',
+        ];
+        break;
+      case EnrollmentEventType.AMOUNT_ADJUSTED:
+        subject = `Төлем сомасы нақтыланды — ${title}`;
+        lines = [
+          `Сәлеметсіз бе, ${student.fullName}!`,
+          '',
+          `«${title}» курсы бойынша төлем жазбаңыз жаңартылды: расталған сома — ${tenge(entry.totalPaidCents)}.`,
+          ...(entry.note ? ['', `Әкімші ескертпесі: ${entry.note}`] : []),
+          '',
+          'Сұрақтарыңыз болса, WhatsApp арқылы хабарласыңыз: +7 777 155 05 44.',
+          '',
+          'Researchers.kz',
+        ];
+        break;
+      case EnrollmentEventType.REJECTED:
+        subject = `Өтінім қабылданбады — ${title}`;
+        lines = [
+          `Сәлеметсіз бе, ${student.fullName}!`,
+          '',
+          `Өкінішке қарай, «${title}» курсына өтініміңіз қабылданбады.`,
+          '',
+          'Сұрақтарыңыз болса, WhatsApp арқылы хабарласыңыз: +7 777 155 05 44.',
+          '',
+          'Researchers.kz',
+        ];
+        break;
+      default:
+        return;
+    }
+
+    void this.mailService
+      .sendTemplatedEmail({ to: student.email, subject, body: lines.join('\n') })
+      .catch((err: unknown) => {
+        const message = err instanceof Error ? err.message : String(err);
+        this.logger.error(
+          `Enrollment decision mail for ${student.email} failed: ${message}`,
+        );
+      });
   }
 
   /**

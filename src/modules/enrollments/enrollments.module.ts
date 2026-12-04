@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { CourseOwnerGuard } from '../../common/guards/course-owner.guard';
 import { COURSES_REPOSITORY } from '../courses/courses.constants';
 import { PrismaCoursesRepository } from '../courses/prisma-courses.repository';
+import { MailModule } from '../mail/mail.module';
 import { TelegramModule } from '../telegram/telegram.module';
 import { ENROLLMENTS_REPOSITORY } from './enrollments.constants';
 import { CourseEnrollmentsController } from './course-enrollments.controller';
@@ -11,7 +12,7 @@ import { EnrollmentsService } from './enrollments.service';
 import { PrismaEnrollmentsRepository } from './prisma-enrollments.repository';
 
 @Module({
-  imports: [TelegramModule],
+  imports: [TelegramModule, MailModule],
   controllers: [
     CourseEnrollmentsController,
     AdminEnrollmentsController,
