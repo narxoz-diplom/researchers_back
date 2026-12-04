@@ -18,6 +18,7 @@ import {
 } from '@prisma/client';
 import type { JwtPayloadUser } from '../../common/decorators/current-user.decorator';
 import { ErrorCode } from '../../common/errors/error-codes';
+import { isCoAuthor } from '../../common/guards/course-editing';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RequestEnrollmentDto } from './dto/request-enrollment.dto';
 import { SubmitPaymentDto } from './dto/submit-payment.dto';
@@ -402,7 +403,12 @@ export class EnrollmentsService {
     if (!course) {
       throw new NotFoundException('Course not found');
     }
-    if (user.role !== Role.ADMIN && course.authorId !== user.id) {
+    // Co-authors manage enrollments like the course owner.
+    if (
+      user.role !== Role.ADMIN &&
+      course.authorId !== user.id &&
+      !(await isCoAuthor(this.prisma, courseId, user.id))
+    ) {
       throw new ForbiddenException(ErrorCode.OWNERSHIP_REQUIRED);
     }
 
@@ -586,7 +592,11 @@ export class EnrollmentsService {
     }
 
     void this.mailService
-      .sendTemplatedEmail({ to: student.email, subject, body: lines.join('\n') })
+      .sendTemplatedEmail({
+        to: student.email,
+        subject,
+        body: lines.join('\n'),
+      })
       .catch((err: unknown) => {
         const message = err instanceof Error ? err.message : String(err);
         this.logger.error(
@@ -652,7 +662,12 @@ export class EnrollmentsService {
     if (!course) {
       throw new NotFoundException('Course not found');
     }
-    if (user.role !== Role.ADMIN && course.authorId !== user.id) {
+    // Co-authors manage enrollments like the course owner.
+    if (
+      user.role !== Role.ADMIN &&
+      course.authorId !== user.id &&
+      !(await isCoAuthor(this.prisma, courseId, user.id))
+    ) {
       throw new ForbiddenException(ErrorCode.OWNERSHIP_REQUIRED);
     }
 

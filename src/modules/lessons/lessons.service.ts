@@ -13,6 +13,8 @@ import * as mammoth from 'mammoth';
 import { extname } from 'path';
 import type { JwtPayloadUser } from '../../common/decorators/current-user.decorator';
 import { ErrorCode } from '../../common/errors/error-codes';
+import { isCoAuthor } from '../../common/guards/course-editing';
+import { PrismaService } from '../../prisma/prisma.service';
 import { parseYoutubeUrl } from '../../common/utils/youtube-url';
 import { COURSES_REPOSITORY } from '../courses/courses.constants';
 import type { ICoursesRepository } from '../courses/courses.repository.interface';
@@ -68,6 +70,7 @@ export class LessonsService {
     private readonly mediaTokenService: MediaTokenService,
     private readonly mediaStreamService: MediaStreamService,
     private readonly lessonIndexService: LessonIndexService,
+    private readonly prisma: PrismaService,
   ) {}
 
   async listByCourse(
@@ -78,12 +81,12 @@ export class LessonsService {
     if (!course) {
       throw new NotFoundException('Course not found');
     }
-    this.assertCanViewCourse(course.status, course.authorId, user);
+    const canManage = user
+      ? await this.canManageLessons(course.id, course.authorId, user)
+      : false;
+    this.assertCanViewCourse(course.status, canManage);
 
     const lessons = await this.lessonsRepository.findByCourseId(courseId);
-    const canManage = user
-      ? this.canManageLessons(course.authorId, user)
-      : false;
     const visible = canManage ? lessons : lessons.filter((l) => l.isPublished);
     return visible.map(toLessonSummary);
   }
@@ -98,7 +101,12 @@ export class LessonsService {
     }
 
     const canManage =
-      !!user && this.canManageLessons(lesson.course.authorId, user);
+      !!user &&
+      (await this.canManageLessons(
+        lesson.course.id,
+        lesson.course.authorId,
+        user,
+      ));
     if (!lesson.isPublished && !canManage) {
       throw new NotFoundException('Lesson not found');
     }
@@ -514,19 +522,20 @@ export class LessonsService {
     return lesson;
   }
 
-  private canManageLessons(authorId: string, user: JwtPayloadUser): boolean {
-    return user.role === Role.ADMIN || authorId === user.id;
+  // Co-authors manage lessons like the course owner.
+  private async canManageLessons(
+    courseId: string,
+    authorId: string,
+    user: JwtPayloadUser,
+  ): Promise<boolean> {
+    if (user.role === Role.ADMIN || authorId === user.id) {
+      return true;
+    }
+    return isCoAuthor(this.prisma, courseId, user.id);
   }
 
-  private assertCanViewCourse(
-    status: CourseStatus,
-    authorId: string,
-    user: JwtPayloadUser | null,
-  ): void {
-    if (user && (user.role === Role.ADMIN || authorId === user.id)) {
-      return;
-    }
-    if (status !== CourseStatus.PUBLISHED) {
+  private assertCanViewCourse(status: CourseStatus, canManage: boolean): void {
+    if (!canManage && status !== CourseStatus.PUBLISHED) {
       throw new NotFoundException('Course not found');
     }
   }

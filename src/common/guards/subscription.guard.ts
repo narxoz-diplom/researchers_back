@@ -11,8 +11,10 @@ import { Request } from 'express';
 import { LESSONS_REPOSITORY } from '../../modules/lessons/lessons.constants';
 import type { ILessonsRepository } from '../../modules/lessons/lessons.repository.interface';
 import { EnrollmentsService } from '../../modules/enrollments/enrollments.service';
+import { PrismaService } from '../../prisma/prisma.service';
 import { JwtPayloadUser } from '../decorators/current-user.decorator';
 import { ErrorCode } from '../errors/error-codes';
+import { isCoAuthor } from './course-editing';
 
 @Injectable()
 export class SubscriptionGuard implements CanActivate {
@@ -20,6 +22,7 @@ export class SubscriptionGuard implements CanActivate {
     private readonly enrollmentsService: EnrollmentsService,
     @Inject(LESSONS_REPOSITORY)
     private readonly lessonsRepository: ILessonsRepository,
+    private readonly prisma: PrismaService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -49,7 +52,11 @@ export class SubscriptionGuard implements CanActivate {
       return true;
     }
 
-    if (lesson.course.authorId === user.id) {
+    // Co-authors read lessons like the course owner.
+    if (
+      lesson.course.authorId === user.id ||
+      (await isCoAuthor(this.prisma, lesson.course.id, user.id))
+    ) {
       return true;
     }
 
