@@ -29,6 +29,7 @@ import { UpdateProfileDto } from './dto/update-profile.dto';
 import { AdminUpdateUserDto } from './dto/admin-update-user.dto';
 import { AdminResetPasswordDto } from './dto/admin-reset-password.dto';
 import { CreateUserDto } from './dto/create-user.dto';
+import { VerifyEmailBodyDto } from './dto/verify-email-body.dto';
 import {
   PagedUsersDto,
   UserResponseDto,
@@ -140,11 +141,14 @@ export class UsersController {
   @ApiOperation({
     summary: 'Confirm the user registration (admin)',
     description:
-      'Marks the account as confirmed and sends the approval letter from the editable template. A refused mail never undoes the confirmation: the response carries approvalMailSent/approvalMailError.',
+      'Marks the account as confirmed and sends the approval letter from the editable template (sendMail=false skips the letter). A refused mail never undoes the confirmation: the response carries approvalMailSent/approvalMailError.',
   })
   @ApiResponse({ status: 200, type: VerifyEmailResponseDto })
-  verifyEmail(@Param('id') id: string): Promise<VerifyEmailResponseDto> {
-    return this.usersService.verifyEmailByAdmin(id);
+  verifyEmail(
+    @Param('id') id: string,
+    @Body() dto: VerifyEmailBodyDto,
+  ): Promise<VerifyEmailResponseDto> {
+    return this.usersService.verifyEmailByAdmin(id, dto.sendMail ?? true);
   }
 
   @Roles(Role.ADMIN)

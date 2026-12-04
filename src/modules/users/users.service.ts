@@ -201,6 +201,7 @@ export class UsersService {
   /** For users whose confirmation email never arrived. */
   async verifyEmailByAdmin(
     id: string,
+    sendMail = true,
   ): Promise<
     UserResponseDto & { approvalMailSent: boolean; approvalMailError?: string }
   > {
@@ -209,6 +210,9 @@ export class UsersService {
       return { ...toUserResponse(user), approvalMailSent: false };
     }
     const verified = await this.usersRepository.verifyEmailByAdmin(id);
+    if (!sendMail) {
+      return { ...toUserResponse(verified), approvalMailSent: false };
+    }
     // The approval letter must not undo the approval: the account stays
     // confirmed either way, but the admin is told when the mail was refused.
     let approvalMailError: string | undefined;
