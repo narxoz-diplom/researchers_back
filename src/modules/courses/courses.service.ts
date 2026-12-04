@@ -170,27 +170,30 @@ export class CoursesService {
     return this.changeStatus(id, CourseStatus.DRAFT);
   }
 
-  async delete(id: string): Promise<void> {
+  async delete(id: string, user?: JwtPayloadUser): Promise<void> {
     const existing = await this.coursesRepository.findById(id);
     if (!existing) {
       throw new NotFoundException('Course not found');
     }
 
-    // Paid enrollments are the record of money received; such a course is archived instead.
-    const paidEnrollments = await this.prisma.courseEnrollment.count({
-      where: {
-        courseId: id,
-        status: {
-          in: [
-            CourseEnrollmentStatus.PAID,
-            CourseEnrollmentStatus.UNDERPAID,
-            CourseEnrollmentStatus.APPROVED,
-          ],
+    // Paid enrollments are the record of money received; authors archive such
+    // a course instead. Admins may still delete it, payment history included.
+    if (user?.role !== Role.ADMIN) {
+      const paidEnrollments = await this.prisma.courseEnrollment.count({
+        where: {
+          courseId: id,
+          status: {
+            in: [
+              CourseEnrollmentStatus.PAID,
+              CourseEnrollmentStatus.UNDERPAID,
+              CourseEnrollmentStatus.APPROVED,
+            ],
+          },
         },
-      },
-    });
-    if (paidEnrollments > 0) {
-      throw new ConflictException(ErrorCode.COURSE_HAS_PAID_ENROLLMENTS);
+      });
+      if (paidEnrollments > 0) {
+        throw new ConflictException(ErrorCode.COURSE_HAS_PAID_ENROLLMENTS);
+      }
     }
 
     const publicIds =

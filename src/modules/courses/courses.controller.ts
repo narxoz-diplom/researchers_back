@@ -144,7 +144,10 @@ export class CoursesController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Delete course and related media' })
   @ApiResponse({ status: 204 })
-  delete(@Param('id') id: string): Promise<void> {
-    return this.coursesService.delete(id);
+  delete(
+    @Param('id') id: string,
+    @CurrentUser() user: JwtPayloadUser,
+  ): Promise<void> {
+    return this.coursesService.delete(id, user);
   }
 }
