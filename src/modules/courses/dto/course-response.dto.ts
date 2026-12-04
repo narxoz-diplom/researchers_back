@@ -95,7 +95,8 @@ export class CourseListItemDto {
 
   @ApiProperty({
     type: [CourseAuthorDto],
-    description: 'Every author shown on the course: the owner first, then co-authors',
+    description:
+      'Every author shown on the course: the owner first, then co-authors',
   })
   authors: CourseAuthorDto[];
 
@@ -108,11 +109,15 @@ export class CourseListItemDto {
   priceCents: number;
 
   @ApiProperty({
-    description: 'Deprecated: the first entry of `categories` (empty string when none)',
+    description:
+      'Deprecated: the first entry of `categories` (empty string when none)',
   })
   category: string;
 
-  @ApiProperty({ type: [String], description: 'Landing sections the course belongs to' })
+  @ApiProperty({
+    type: [String],
+    description: 'Landing sections the course belongs to',
+  })
   categories: string[];
 
   @ApiProperty()

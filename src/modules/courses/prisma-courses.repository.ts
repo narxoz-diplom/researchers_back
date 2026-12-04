@@ -12,7 +12,9 @@ import {
   UpdateCoursePayload,
 } from './courses.repository.interface';
 
-function coAuthorCreates(ids: string[]): Prisma.CourseCoAuthorCreateWithoutCourseInput[] {
+function coAuthorCreates(
+  ids: string[],
+): Prisma.CourseCoAuthorCreateWithoutCourseInput[] {
   return ids.map((userId, index) => ({
     user: { connect: { id: userId } },
     orderNumber: index + 1,

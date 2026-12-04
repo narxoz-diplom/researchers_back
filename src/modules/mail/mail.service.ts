@@ -144,6 +144,32 @@ export class MailService implements OnModuleInit {
     await this.deliver(payload.to, subject, text, html);
   }
 
+  /**
+   * Plain-text letter rendered from an admin-editable template (subject/body
+   * already have their placeholders filled). The HTML part is the same text.
+   */
+  async sendTemplatedEmail(payload: {
+    to: string;
+    subject: string;
+    body: string;
+  }): Promise<void> {
+    const html = `
+      <div style="font-family:Inter,Arial,sans-serif;line-height:1.6;color:#111827;max-width:560px">
+        <h2 style="margin:0 0 12px">Researchers.kz</h2>
+        <p>${this.escapeHtml(payload.body).replaceAll('\n', '<br>')}</p>
+      </div>
+    `;
+
+    if (!this.transporter) {
+      this.logger.warn(
+        `Templated mail for ${payload.to} («${payload.subject}») logged instead of sent (SMTP is not configured)`,
+      );
+      return;
+    }
+
+    await this.deliver(payload.to, payload.subject, payload.body, html);
+  }
+
   async sendPasswordResetByAdminEmail(
     payload: PasswordResetByAdminEmailPayload,
   ): Promise<void> {

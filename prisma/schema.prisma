@@ -204,6 +204,16 @@ model Founder {
   @@index([isPublished, orderNumber])
 }
 
+/// Admin-editable email templates. Known id: "registration-approved" —
+/// sent to a user when an admin confirms their registration.
+/// Placeholders in subject/body: {fullName}, {email}, {loginUrl}.
+model MailTemplate {
+  id        String   @id
+  subject   String
+  body      String   @db.Text
+  updatedAt DateTime @updatedAt
+}
+
 model LandingSection {
   slug          String   @id
   /// Russian text.

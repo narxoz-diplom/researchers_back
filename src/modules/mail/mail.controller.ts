@@ -1,9 +1,14 @@
 import {
   BadGatewayException,
+  Body,
   Controller,
+  Get,
   HttpCode,
   HttpStatus,
+  NotFoundException,
+  Param,
   Post,
+  Put,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import {
@@ -17,7 +22,15 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import type { JwtPayloadUser } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { ErrorCode } from '../../common/errors/error-codes';
+import { PrismaService } from '../../prisma/prisma.service';
+import {
+  MailTemplateResponseDto,
+  UpdateMailTemplateDto,
+} from './dto/update-mail-template.dto';
+import { MAIL_TEMPLATE_DEFAULTS } from './mail-templates';
 import { MailService } from './mail.service';
+
+const TEMPLATE_PLACEHOLDERS = ['{fullName}', '{email}', '{loginUrl}'];
 
 export interface MailTestResultDto {
   ok: true;
@@ -32,7 +45,55 @@ export interface MailTestResultDto {
 @Roles(Role.ADMIN)
 @Controller('admin/mail')
 export class MailController {
-  constructor(private readonly mailService: MailService) {}
+  constructor(
+    private readonly mailService: MailService,
+    private readonly prisma: PrismaService,
+  ) {}
+
+  @Get('templates/:id')
+  @ApiOperation({
+    summary:
+      'An editable mail template (the built-in default until the admin saves one)',
+  })
+  @ApiResponse({ status: 200, type: MailTemplateResponseDto })
+  async getTemplate(@Param('id') id: string): Promise<MailTemplateResponseDto> {
+    const fallback = MAIL_TEMPLATE_DEFAULTS[id];
+    if (!fallback) {
+      throw new NotFoundException('Unknown mail template');
+    }
+    const saved = await this.prisma.mailTemplate.findUnique({ where: { id } });
+    return {
+      id,
+      subject: saved?.subject ?? fallback.subject,
+      body: saved?.body ?? fallback.body,
+      isDefault: !saved,
+      placeholders: TEMPLATE_PLACEHOLDERS,
+    };
+  }
+
+  @Put('templates/:id')
+  @ApiOperation({ summary: 'Save the admin version of a mail template' })
+  @ApiResponse({ status: 200, type: MailTemplateResponseDto })
+  async updateTemplate(
+    @Param('id') id: string,
+    @Body() dto: UpdateMailTemplateDto,
+  ): Promise<MailTemplateResponseDto> {
+    if (!MAIL_TEMPLATE_DEFAULTS[id]) {
+      throw new NotFoundException('Unknown mail template');
+    }
+    const saved = await this.prisma.mailTemplate.upsert({
+      where: { id },
+      create: { id, subject: dto.subject, body: dto.body },
+      update: { subject: dto.subject, body: dto.body },
+    });
+    return {
+      id,
+      subject: saved.subject,
+      body: saved.body,
+      isDefault: false,
+      placeholders: TEMPLATE_PLACEHOLDERS,
+    };
+  }
 
   @Post('test')
   @HttpCode(HttpStatus.OK)

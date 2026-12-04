@@ -17,8 +17,15 @@ import { UserResponseDto } from './dto/user-response.dto';
 import { AdminUpdateUserDto } from './dto/admin-update-user.dto';
 import { AdminResetPasswordDto } from './dto/admin-reset-password.dto';
 import { CreateUserDto } from './dto/create-user.dto';
+import { ConfigService } from '@nestjs/config';
+import { PrismaService } from '../../prisma/prisma.service';
 import { MediaService } from '../media/media.service';
 import { MailService } from '../mail/mail.service';
+import {
+  MAIL_TEMPLATE_DEFAULTS,
+  REGISTRATION_APPROVED_TEMPLATE_ID,
+  renderMailTemplate,
+} from '../mail/mail-templates';
 import { toUserResponse } from './user.mapper';
 import { UsersRepository } from './users.repository';
 
@@ -32,6 +39,8 @@ export class UsersService {
     private readonly usersRepository: UsersRepository,
     private readonly mediaService: MediaService,
     private readonly mailService: MailService,
+    private readonly prisma: PrismaService,
+    private readonly configService: ConfigService,
   ) {}
 
   async getMe(userId: string): Promise<UserResponseDto> {
@@ -195,7 +204,38 @@ export class UsersService {
     if (user.emailVerified) {
       return toUserResponse(user);
     }
-    return toUserResponse(await this.usersRepository.verifyEmailByAdmin(id));
+    const verified = await this.usersRepository.verifyEmailByAdmin(id);
+    // The approval letter must not undo the approval: a refused mail is logged,
+    // the account stays confirmed either way.
+    try {
+      await this.sendRegistrationApprovedEmail(user.email, user.fullName);
+    } catch (error) {
+      this.logger.error(
+        `Registration-approved mail for ${user.email} failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+    return toUserResponse(verified);
+  }
+
+  /** The letter the admin's confirmation sends, from the editable template. */
+  private async sendRegistrationApprovedEmail(
+    email: string,
+    fullName: string,
+  ): Promise<void> {
+    const saved = await this.prisma.mailTemplate.findUnique({
+      where: { id: REGISTRATION_APPROVED_TEMPLATE_ID },
+    });
+    const template =
+      saved ?? MAIL_TEMPLATE_DEFAULTS[REGISTRATION_APPROVED_TEMPLATE_ID];
+    const frontendUrl = this.configService
+      .get<string>('FRONTEND_URL', 'http://localhost:5173')
+      .replace(/\/$/, '');
+    const vars = { fullName, email, loginUrl: `${frontendUrl}/auth/login` };
+    await this.mailService.sendTemplatedEmail({
+      to: email,
+      subject: renderMailTemplate(template.subject, vars),
+      body: renderMailTemplate(template.body, vars),
+    });
   }
 
   async changeRole(id: string, dto: ChangeRoleDto): Promise<UserResponseDto> {

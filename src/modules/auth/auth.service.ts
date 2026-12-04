@@ -79,18 +79,9 @@ export class AuthService {
       },
     });
 
-    // The account exists from here on; a refused mail must not turn into a 500
-    // that leaves the user unable to retry. They can resend from the next page.
-    let verifyUrl = '';
-    let mailFailed = false;
-    try {
-      verifyUrl = await this.sendVerificationEmail(user);
-    } catch (error) {
-      mailFailed = true;
-      this.logger.error(
-        `Verification mail for ${user.email} failed: ${error instanceof Error ? error.message : String(error)}`,
-      );
-    }
+    // Accounts are activated by an admin, not by an email link: the user is told
+    // their request went to the administrator, and the admin confirms it from the
+    // Users page (which also sends the approval letter).
     if (application) {
       this.authorsService.notifyNewApplication(
         user,
@@ -100,10 +91,8 @@ export class AuthService {
     }
 
     return {
-      message: 'CHECK_EMAIL',
+      message: 'AWAIT_ADMIN_APPROVAL',
       email: user.email,
-      ...(verifyUrl ? this.devVerifyUrl(verifyUrl) : {}),
-      ...(mailFailed ? { mailFailed: true } : {}),
     };
   }
 
