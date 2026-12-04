@@ -244,9 +244,25 @@ model Course {
   coAuthors   CourseCoAuthor[]
   lessons     Lesson[]
   enrollments CourseEnrollment[]
+  reviews     CourseReview[]
 
   @@index([authorId, status])
   @@index([status])
+}
+
+/// Hand-picked testimonials shown on the course page; managed by the course's
+/// editors (owner, co-authors, admins), not submitted by students.
+model CourseReview {
+  id          String   @id @default(cuid())
+  courseId    String
+  authorName  String
+  text        String   @db.Text
+  orderNumber Int      @default(1)
+  createdAt   DateTime @default(now())
+
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@index([courseId, orderNumber])
 }
 
 /// Extra authors shown on the course besides the owning author (authorId),
