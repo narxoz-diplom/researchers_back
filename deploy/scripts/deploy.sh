@@ -20,6 +20,23 @@ cd "${PROJECT_ROOT}"
 ENV_FILE=".env.production"
 [[ -f "${ENV_FILE}" ]] || { echo "ERROR: ${ENV_FILE} missing" >&2; exit 1; }
 
+# The api and web repos deploy to this host independently; two compose up
+# runs at once corrupt the recreate (duplicate <id>_<name> containers).
+exec 9>"/tmp/researchers-deploy.lock"
+if ! flock -w 600 9; then
+  echo "ERROR: another deploy is still running after 10 minutes" >&2
+  exit 1
+fi
+
+# Docker renames the old container to <id>_<name> while recreating; a deploy
+# that died mid-recreate leaves that copy behind and blocks every later one.
+stale_containers="$(docker ps -a --format '{{.Names}}' | grep -E '^[0-9a-f]{12}_researchers-' || true)"
+if [[ -n "${stale_containers}" ]]; then
+  echo "==> Removing containers left by an interrupted deploy:"
+  echo "${stale_containers}" | sed 's/^/    /'
+  echo "${stale_containers}" | xargs docker rm -f >/dev/null
+fi
+
 # shellcheck disable=SC1090
 set -a; source "${ENV_FILE}"; set +a
 
