@@ -199,22 +199,47 @@ export class UsersService {
   }
 
   /** For users whose confirmation email never arrived. */
-  async verifyEmailByAdmin(id: string): Promise<UserResponseDto> {
+  async verifyEmailByAdmin(
+    id: string,
+  ): Promise<UserResponseDto & { approvalMailSent: boolean; approvalMailError?: string }> {
     const user = await this.findUserOrThrow(id);
     if (user.emailVerified) {
-      return toUserResponse(user);
+      return { ...toUserResponse(user), approvalMailSent: false };
     }
     const verified = await this.usersRepository.verifyEmailByAdmin(id);
-    // The approval letter must not undo the approval: a refused mail is logged,
-    // the account stays confirmed either way.
+    // The approval letter must not undo the approval: the account stays
+    // confirmed either way, but the admin is told when the mail was refused.
+    let approvalMailError: string | undefined;
     try {
       await this.sendRegistrationApprovedEmail(user.email, user.fullName);
     } catch (error) {
+      approvalMailError =
+        error instanceof Error ? error.message : String(error);
       this.logger.error(
-        `Registration-approved mail for ${user.email} failed: ${error instanceof Error ? error.message : String(error)}`,
+        `Registration-approved mail for ${user.email} failed: ${approvalMailError}`,
       );
     }
-    return toUserResponse(verified);
+    if (!this.mailService.isConfigured()) {
+      approvalMailError = 'SMTP is not configured';
+    }
+    return {
+      ...toUserResponse(verified),
+      approvalMailSent: !approvalMailError,
+      ...(approvalMailError ? { approvalMailError } : {}),
+    };
+  }
+
+  /**
+   * Admin retry for a lost approval letter. SMTP errors propagate, so the
+   * controller can show the real reason instead of a silent success.
+   */
+  async resendApprovalMail(id: string): Promise<{ to: string }> {
+    const user = await this.findUserOrThrow(id);
+    if (!this.mailService.isConfigured()) {
+      throw new Error('SMTP is not configured');
+    }
+    await this.sendRegistrationApprovedEmail(user.email, user.fullName);
+    return { to: user.email };
   }
 
   /** The letter the admin's confirmation sends, from the editable template. */

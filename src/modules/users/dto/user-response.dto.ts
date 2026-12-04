@@ -33,6 +33,19 @@ export class UserResponseDto {
   createdAt: string;
 }
 
+export class VerifyEmailResponseDto extends UserResponseDto {
+  @ApiProperty({
+    description:
+      'False when the approval letter could not be sent (or the account was already confirmed).',
+  })
+  approvalMailSent: boolean;
+
+  @ApiPropertyOptional({
+    description: 'SMTP error text when the approval letter was refused.',
+  })
+  approvalMailError?: string;
+}
+
 export class PagedUsersMetaDto {
   @ApiProperty()
   total: number;

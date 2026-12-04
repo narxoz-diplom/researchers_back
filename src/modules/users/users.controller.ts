@@ -1,9 +1,11 @@
 import {
+  BadGatewayException,
   Body,
   Controller,
   Delete,
   Get,
   HttpCode,
+  HttpException,
   HttpStatus,
   Param,
   Patch,
@@ -27,7 +29,11 @@ import { UpdateProfileDto } from './dto/update-profile.dto';
 import { AdminUpdateUserDto } from './dto/admin-update-user.dto';
 import { AdminResetPasswordDto } from './dto/admin-reset-password.dto';
 import { CreateUserDto } from './dto/create-user.dto';
-import { PagedUsersDto, UserResponseDto } from './dto/user-response.dto';
+import {
+  PagedUsersDto,
+  UserResponseDto,
+  VerifyEmailResponseDto,
+} from './dto/user-response.dto';
 import { UsersService } from './users.service';
 
 @ApiTags('users')
@@ -132,13 +138,40 @@ export class UsersController {
   @Roles(Role.ADMIN)
   @Patch(':id/verify-email')
   @ApiOperation({
-    summary: 'Mark the user email as confirmed (admin)',
+    summary: 'Confirm the user registration (admin)',
     description:
-      'For accounts whose confirmation email never arrived. Pending confirmation links are invalidated.',
+      'Marks the account as confirmed and sends the approval letter from the editable template. A refused mail never undoes the confirmation: the response carries approvalMailSent/approvalMailError.',
   })
-  @ApiResponse({ status: 200, type: UserResponseDto })
-  verifyEmail(@Param('id') id: string): Promise<UserResponseDto> {
+  @ApiResponse({ status: 200, type: VerifyEmailResponseDto })
+  verifyEmail(@Param('id') id: string): Promise<VerifyEmailResponseDto> {
     return this.usersService.verifyEmailByAdmin(id);
+  }
+
+  @Roles(Role.ADMIN)
+  @Post(':id/approval-mail')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Resend the registration-approval letter (admin)',
+    description:
+      'For confirmed accounts whose letter was lost. 502 MAIL_DELIVERY_FAILED with the SMTP error text when the server refuses the mail.',
+  })
+  @ApiResponse({ status: 200, description: '{ sent: true, to }' })
+  async resendApprovalMail(
+    @Param('id') id: string,
+  ): Promise<{ sent: true; to: string }> {
+    try {
+      const { to } = await this.usersService.resendApprovalMail(id);
+      return { sent: true, to };
+    } catch (error) {
+      if (error instanceof HttpException) {
+        throw error;
+      }
+      throw new BadGatewayException({
+        statusCode: HttpStatus.BAD_GATEWAY,
+        message: 'MAIL_DELIVERY_FAILED',
+        detail: error instanceof Error ? error.message : String(error),
+      });
+    }
   }
 
   @Roles(Role.ADMIN)
