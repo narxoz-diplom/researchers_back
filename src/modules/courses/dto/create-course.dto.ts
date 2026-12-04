@@ -1,6 +1,9 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  ArrayUnique,
+  IsArray,
   IsInt,
   IsNumber,
   IsOptional,
@@ -54,12 +57,39 @@ export class CreateCourseDto {
 
   @ApiPropertyOptional({
     enum: COURSE_SECTION_CATEGORIES,
-    default: 'publication',
-    description: 'Landing section: publication | methods | tools | wellness',
+    description:
+      'Deprecated single-section form of `categories`; ignored when `categories` is sent.',
   })
   @IsOptional()
   @IsIn(COURSE_SECTION_CATEGORIES)
   category?: CourseSectionCategory;
+
+  @ApiPropertyOptional({
+    enum: COURSE_SECTION_CATEGORIES,
+    isArray: true,
+    description:
+      'Landing sections the course belongs to (one or several): publication | methods | tools | wellness',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayUnique()
+  @ArrayMaxSize(COURSE_SECTION_CATEGORIES.length)
+  @IsIn(COURSE_SECTION_CATEGORIES, { each: true })
+  categories?: CourseSectionCategory[];
+
+  @ApiPropertyOptional({
+    isArray: true,
+    type: String,
+    description:
+      'Ids of extra authors shown on the course (approved authors or admins). The owning author (authorId) keeps edit rights; sending the field replaces the whole list.',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayUnique()
+  @ArrayMaxSize(10)
+  @IsString({ each: true })
+  @MaxLength(64, { each: true })
+  coAuthorIds?: string[];
 
   @ApiPropertyOptional({
     description:

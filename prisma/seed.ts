@@ -73,7 +73,7 @@ async function seedDemoCourses(authorId: string): Promise<void> {
       title: 'Введение в академическое письмо',
       description:
         'Базовый курс о структуре научной статьи, работе с источниками и стиле изложения.',
-      category: 'publication',
+      categories: ['publication'],
       ratingAvg: 4.8,
       ratingCount: 124,
       priceCents: 499000,
@@ -106,7 +106,7 @@ async function seedDemoCourses(authorId: string): Promise<void> {
       authorId,
       title: 'Методология исследований (черновик)',
       description: 'Курс о выборе методов исследования. Пока в работе.',
-      category: 'methods',
+      categories: ['methods'],
       status: CourseStatus.DRAFT,
       lessons: {
         create: [

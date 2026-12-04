@@ -10,6 +10,11 @@ import {
   LessonSummaryDto,
 } from './dto/course-response.dto';
 
+/** The owner first, then co-authors in their order. */
+function toAuthors(course: CourseWithAuthor): CourseListItemDto['authors'] {
+  return [course.author, ...course.coAuthors.map((c) => c.user)];
+}
+
 export function toCourseListItem(course: CourseListRow): CourseListItemDto {
   return {
     id: course.id,
@@ -17,9 +22,11 @@ export function toCourseListItem(course: CourseListRow): CourseListItemDto {
     description: course.description,
     status: course.status,
     author: course.author,
+    authors: toAuthors(course),
     lessonsCount: course._count.lessons,
     priceCents: course.priceCents,
-    category: course.category,
+    category: course.categories[0] ?? '',
+    categories: course.categories,
     ratingAvg: course.ratingAvg,
     ratingCount: course.ratingCount,
     createdAt: course.createdAt.toISOString(),
@@ -94,9 +101,11 @@ export function toCourseListItemFromAuthorCourse(
     description: course.description,
     status: course.status,
     author: course.author,
+    authors: toAuthors(course),
     lessonsCount,
     priceCents: course.priceCents,
-    category: course.category,
+    category: course.categories[0] ?? '',
+    categories: course.categories,
     ratingAvg: course.ratingAvg,
     ratingCount: course.ratingCount,
     createdAt: course.createdAt.toISOString(),

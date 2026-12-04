@@ -100,6 +100,7 @@ model User {
   reviewedAuthorApplications AuthorApplication[] @relation("AuthorApplicationReviewer")
 
   courses                 Course[]                 @relation("CourseAuthor")
+  coAuthoredCourses       CourseCoAuthor[]         @relation("CoAuthoredCourses")
   subscriptions           Subscription[]           @relation("UserSubscriptions")
   grantedSubs             Subscription[]           @relation("GrantedBy")
   progress                Progress[]
@@ -220,7 +221,8 @@ model Course {
   title       String
   description String
   coverUrl    String?
-  category    String       @default("publication")
+  /// Landing-section codes; a course may sit in several sections at once.
+  categories  String[]     @default([])
   ratingAvg   Float        @default(0)
   ratingCount Int          @default(0)
   priceCents  Int          @default(499000)
@@ -229,11 +231,27 @@ model Course {
   updatedAt   DateTime     @updatedAt
 
   author      User               @relation("CourseAuthor", fields: [authorId], references: [id])
+  coAuthors   CourseCoAuthor[]
   lessons     Lesson[]
   enrollments CourseEnrollment[]
 
   @@index([authorId, status])
-  @@index([status, category])
+  @@index([status])
+}
+
+/// Extra authors shown on the course besides the owning author (authorId),
+/// who alone keeps edit rights and receives enrollments.
+model CourseCoAuthor {
+  courseId    String
+  userId      String
+  orderNumber Int      @default(1)
+  createdAt   DateTime @default(now())
+
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  user   User   @relation("CoAuthoredCourses", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([courseId, userId])
+  @@index([userId])
 }
 
 model CourseEnrollment {

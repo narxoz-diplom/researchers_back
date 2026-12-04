@@ -90,8 +90,14 @@ export class CourseListItemDto {
   @ApiProperty({ enum: CourseStatus })
   status: CourseStatus;
 
-  @ApiProperty({ type: CourseAuthorDto })
+  @ApiProperty({ type: CourseAuthorDto, description: 'Owning author' })
   author: CourseAuthorDto;
+
+  @ApiProperty({
+    type: [CourseAuthorDto],
+    description: 'Every author shown on the course: the owner first, then co-authors',
+  })
+  authors: CourseAuthorDto[];
 
   @ApiProperty()
   lessonsCount: number;
@@ -101,8 +107,13 @@ export class CourseListItemDto {
   })
   priceCents: number;
 
-  @ApiProperty()
+  @ApiProperty({
+    description: 'Deprecated: the first entry of `categories` (empty string when none)',
+  })
   category: string;
+
+  @ApiProperty({ type: [String], description: 'Landing sections the course belongs to' })
+  categories: string[];
 
   @ApiProperty()
   ratingAvg: number;

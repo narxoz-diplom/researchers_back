@@ -13,7 +13,9 @@ export interface CreateCoursePayload {
   description: string;
   coverUrl?: string | null;
   priceCents?: number;
-  category?: string;
+  categories?: string[];
+  /** Replaces the whole co-author list when present. */
+  coAuthorIds?: string[];
   ratingAvg?: number;
   ratingCount?: number;
 }
@@ -24,18 +26,27 @@ export interface UpdateCoursePayload {
   description?: string;
   coverUrl?: string | null;
   priceCents?: number;
-  category?: string;
+  categories?: string[];
+  /** Replaces the whole co-author list when present. */
+  coAuthorIds?: string[];
   ratingAvg?: number;
   ratingCount?: number;
 }
 
+export const COURSE_AUTHORS_INCLUDE = {
+  author: { select: { id: true, fullName: true } },
+  coAuthors: {
+    orderBy: { orderNumber: 'asc' },
+    select: { user: { select: { id: true, fullName: true } } },
+  },
+} satisfies Prisma.CourseInclude;
+
 export type CourseWithAuthor = Prisma.CourseGetPayload<{
-  include: { author: { select: { id: true; fullName: true } } };
+  include: typeof COURSE_AUTHORS_INCLUDE;
 }>;
 
 export type CourseWithAuthorAndLessons = Prisma.CourseGetPayload<{
-  include: {
-    author: { select: { id: true; fullName: true } };
+  include: typeof COURSE_AUTHORS_INCLUDE & {
     lessons: {
       orderBy: { orderNumber: 'asc' };
       include: { videos: true; materials: true };
@@ -44,8 +55,7 @@ export type CourseWithAuthorAndLessons = Prisma.CourseGetPayload<{
 }>;
 
 export type CourseListRow = Prisma.CourseGetPayload<{
-  include: {
-    author: { select: { id: true; fullName: true } };
+  include: typeof COURSE_AUTHORS_INCLUDE & {
     _count: { select: { lessons: true } };
   };
 }>;

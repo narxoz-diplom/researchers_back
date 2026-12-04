@@ -102,13 +102,15 @@ export class CoursesService {
     user: JwtPayloadUser,
     dto: CreateCourseDto,
   ): Promise<CourseListItemDto> {
+    const authorId = await this.resolveAuthorId(user, dto.authorId);
     const course = await this.coursesRepository.create({
-      authorId: await this.resolveAuthorId(user, dto.authorId),
+      authorId,
       title: dto.title,
       description: dto.description,
       coverUrl: dto.coverUrl,
       priceCents: dto.priceCents,
-      category: dto.category,
+      categories: categoriesFrom(dto),
+      coAuthorIds: await this.resolveCoAuthorIds(authorId, dto.coAuthorIds),
       ...ratingFor(user, dto),
     });
     return toCourseListItemFromAuthorCourse(course);
@@ -136,7 +138,11 @@ export class CoursesService {
       description: dto.description,
       coverUrl: dto.coverUrl,
       priceCents: dto.priceCents,
-      category: dto.category,
+      categories: categoriesFrom(dto),
+      coAuthorIds: await this.resolveCoAuthorIds(
+        authorId ?? existing.authorId,
+        dto.coAuthorIds,
+      ),
       ...ratingFor(user, dto),
     });
 
@@ -198,7 +204,8 @@ export class CoursesService {
 
     if (
       status === CourseStatus.PUBLISHED &&
-      !isCourseSectionCategory(existing.category)
+      (existing.categories.length === 0 ||
+        !existing.categories.every(isCourseSectionCategory))
     ) {
       throw new BadRequestException(ErrorCode.COURSE_CATEGORY_REQUIRED);
     }
@@ -233,6 +240,42 @@ export class CoursesService {
     return author.id;
   }
 
+  /**
+   * Co-authors are shown on the course but keep no edit rights.
+   * Each must be able to own a course (admin or approved author); the owner is
+   * never duplicated into the list. `undefined` leaves the stored list as is.
+   */
+  private async resolveCoAuthorIds(
+    ownerId: string,
+    requested?: string[],
+  ): Promise<string[] | undefined> {
+    if (requested === undefined) {
+      return undefined;
+    }
+    const ids = [...new Set(requested)].filter((id) => id !== ownerId);
+    if (ids.length === 0) {
+      return [];
+    }
+    const users = await this.prisma.user.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, role: true, authorStatus: true },
+    });
+    const usable = new Set(
+      users
+        .filter(
+          (u) =>
+            u.role === Role.ADMIN ||
+            (u.role === Role.AUTHOR &&
+              u.authorStatus === AuthorStatus.APPROVED),
+        )
+        .map((u) => u.id),
+    );
+    if (ids.some((id) => !usable.has(id))) {
+      throw new BadRequestException(ErrorCode.AUTHOR_NOT_APPROVED);
+    }
+    return ids;
+  }
+
   private assertCanViewCourse(
     status: CourseStatus,
     authorId: string,
@@ -262,6 +305,16 @@ export class CoursesService {
 
     return false;
   }
+}
+
+/** `categories` wins; the deprecated single `category` still works for old clients. */
+function categoriesFrom(dto: {
+  categories?: string[];
+  category?: string;
+}): string[] | undefined {
+  if (dto.categories !== undefined) return dto.categories;
+  if (dto.category !== undefined) return [dto.category];
+  return undefined;
 }
 
 /** Ratings are curated by admins; authors cannot set their own. */

@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { CourseStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
+  COURSE_AUTHORS_INCLUDE,
   CourseListRow,
   CourseWithAuthor,
   CourseWithAuthorAndLessons,
@@ -11,6 +12,13 @@ import {
   UpdateCoursePayload,
 } from './courses.repository.interface';
 
+function coAuthorCreates(ids: string[]): Prisma.CourseCoAuthorCreateWithoutCourseInput[] {
+  return ids.map((userId, index) => ({
+    user: { connect: { id: userId } },
+    orderNumber: index + 1,
+  }));
+}
+
 @Injectable()
 export class PrismaCoursesRepository implements ICoursesRepository {
   constructor(private readonly prisma: PrismaService) {}
@@ -19,7 +27,7 @@ export class PrismaCoursesRepository implements ICoursesRepository {
     return this.prisma.course.findUnique({
       where: { id },
       include: {
-        author: { select: { id: true, fullName: true } },
+        ...COURSE_AUTHORS_INCLUDE,
         lessons: {
           orderBy: { orderNumber: 'asc' },
           include: { videos: true, materials: true },
@@ -31,22 +39,27 @@ export class PrismaCoursesRepository implements ICoursesRepository {
   async findPublished(
     params: SearchPublishedParams,
   ): Promise<{ data: CourseListRow[]; total: number }> {
+    const search = params.search?.trim();
     const where: Prisma.CourseWhereInput = {
       status: CourseStatus.PUBLISHED,
-      ...(params.category ? { category: params.category } : {}),
-      ...(params.search?.trim()
+      ...(params.category ? { categories: { has: params.category } } : {}),
+      ...(search
         ? {
             OR: [
+              { title: { contains: search, mode: 'insensitive' } },
+              { description: { contains: search, mode: 'insensitive' } },
               {
-                title: {
-                  contains: params.search.trim(),
-                  mode: 'insensitive',
+                author: {
+                  fullName: { contains: search, mode: 'insensitive' },
                 },
               },
               {
-                description: {
-                  contains: params.search.trim(),
-                  mode: 'insensitive',
+                coAuthors: {
+                  some: {
+                    user: {
+                      fullName: { contains: search, mode: 'insensitive' },
+                    },
+                  },
                 },
               },
             ],
@@ -58,7 +71,7 @@ export class PrismaCoursesRepository implements ICoursesRepository {
       this.prisma.course.findMany({
         where,
         include: {
-          author: { select: { id: true, fullName: true } },
+          ...COURSE_AUTHORS_INCLUDE,
           _count: { select: { lessons: true } },
         },
         orderBy: { createdAt: 'desc' },
@@ -75,7 +88,7 @@ export class PrismaCoursesRepository implements ICoursesRepository {
     return this.prisma.course.findMany({
       where: authorId ? { authorId } : {},
       include: {
-        author: { select: { id: true, fullName: true } },
+        ...COURSE_AUTHORS_INCLUDE,
         _count: { select: { lessons: true } },
       },
       orderBy: { updatedAt: 'desc' },
@@ -92,7 +105,12 @@ export class PrismaCoursesRepository implements ICoursesRepository {
         ...(input.priceCents !== undefined
           ? { priceCents: input.priceCents }
           : {}),
-        ...(input.category !== undefined ? { category: input.category } : {}),
+        ...(input.categories !== undefined
+          ? { categories: input.categories }
+          : {}),
+        ...(input.coAuthorIds !== undefined
+          ? { coAuthors: { create: coAuthorCreates(input.coAuthorIds) } }
+          : {}),
         ...(input.ratingAvg !== undefined
           ? { ratingAvg: input.ratingAvg }
           : {}),
@@ -101,9 +119,7 @@ export class PrismaCoursesRepository implements ICoursesRepository {
           : {}),
         status: CourseStatus.DRAFT,
       },
-      include: {
-        author: { select: { id: true, fullName: true } },
-      },
+      include: COURSE_AUTHORS_INCLUDE,
     });
   }
 
@@ -120,7 +136,17 @@ export class PrismaCoursesRepository implements ICoursesRepository {
         ...(input.priceCents !== undefined
           ? { priceCents: input.priceCents }
           : {}),
-        ...(input.category !== undefined ? { category: input.category } : {}),
+        ...(input.categories !== undefined
+          ? { categories: input.categories }
+          : {}),
+        ...(input.coAuthorIds !== undefined
+          ? {
+              coAuthors: {
+                deleteMany: {},
+                create: coAuthorCreates(input.coAuthorIds),
+              },
+            }
+          : {}),
         ...(input.ratingAvg !== undefined
           ? { ratingAvg: input.ratingAvg }
           : {}),
@@ -128,9 +154,7 @@ export class PrismaCoursesRepository implements ICoursesRepository {
           ? { ratingCount: input.ratingCount }
           : {}),
       },
-      include: {
-        author: { select: { id: true, fullName: true } },
-      },
+      include: COURSE_AUTHORS_INCLUDE,
     });
   }
 
@@ -138,9 +162,7 @@ export class PrismaCoursesRepository implements ICoursesRepository {
     return this.prisma.course.update({
       where: { id },
       data: { status },
-      include: {
-        author: { select: { id: true, fullName: true } },
-      },
+      include: COURSE_AUTHORS_INCLUDE,
     });
   }
 
