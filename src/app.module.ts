@@ -20,6 +20,7 @@ import { AiModule } from './modules/ai/ai.module';
 import { LandingSectionsModule } from './modules/landing-sections/landing-sections.module';
 import { TelegramModule } from './modules/telegram/telegram.module';
 import { AuthorsModule } from './modules/authors/authors.module';
+import { FeedbackModule } from './modules/feedback/feedback.module';
 
 @Module({
   imports: [
@@ -41,6 +42,7 @@ import { AuthorsModule } from './modules/authors/authors.module';
     LandingSectionsModule,
     TelegramModule,
     AuthorsModule,
+    FeedbackModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: JwtAuthGuard },

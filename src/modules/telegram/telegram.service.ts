@@ -98,6 +98,23 @@ export class TelegramService implements OnModuleInit {
     await this.sendMessage(text, `${title} — ${payload.email}`);
   }
 
+  async notifyFeedback(payload: {
+    name: string;
+    email: string;
+    message: string;
+  }): Promise<void> {
+    const text = [
+      '💬 <b>Новое сообщение с сайта (обратная связь)</b>',
+      '',
+      `👤 <b>Имя:</b> ${this.escapeHtml(payload.name)}`,
+      `✉️ <b>Email:</b> ${this.escapeHtml(payload.email)}`,
+      '',
+      this.escapeHtml(payload.message),
+    ].join('\n');
+
+    await this.sendMessage(text, `Feedback — ${payload.email}`);
+  }
+
   private titleForEvent(event: EnrollmentTelegramEvent): string {
     switch (event) {
       case 'purchase':

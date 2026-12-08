@@ -152,6 +152,7 @@ export class MailService implements OnModuleInit {
     to: string;
     subject: string;
     body: string;
+    replyTo?: string;
   }): Promise<void> {
     const html = `
       <div style="font-family:Inter,Arial,sans-serif;line-height:1.6;color:#111827;max-width:560px">
@@ -167,7 +168,13 @@ export class MailService implements OnModuleInit {
       return;
     }
 
-    await this.deliver(payload.to, payload.subject, payload.body, html);
+    await this.deliver(
+      payload.to,
+      payload.subject,
+      payload.body,
+      html,
+      payload.replyTo,
+    );
   }
 
   async sendPasswordResetByAdminEmail(
@@ -344,6 +351,7 @@ export class MailService implements OnModuleInit {
     subject: string,
     text: string,
     html: string,
+    replyTo?: string,
   ): Promise<{ messageId?: string; response?: string }> {
     if (!this.transporter) {
       return {};
@@ -355,6 +363,7 @@ export class MailService implements OnModuleInit {
         subject,
         text,
         html,
+        ...(replyTo ? { replyTo } : {}),
       })) as { messageId?: string; response?: string };
       this.logger.log(
         `Mail sent to ${to} (${subject}) messageId=${info.messageId ?? '?'} ${info.response ?? ''}`.trim(),
