@@ -485,30 +485,36 @@ model Progress {
 
 /// A request for a research service, left on the public «Research services» page.
 model ResearchRequest {
-  id           String                @id @default(cuid())
-  /// Service id from the site catalog (see research-services.constants.ts), or `other`.
-  serviceId    String
-  fullName     String
-  email        String
-  phone        String?
-  organization String?
-  /// The problem or situation behind the request.
-  problem      String                @db.Text
-  /// What the client wants to find out.
-  goal         String                @db.Text
-  /// Data the client already has, or who should be surveyed.
-  dataInfo     String?               @db.Text
-  /// Desired timeline code: month | quarter | long | open.
-  deadline     String?
+  id              String                @id @default(cuid())
+  /// Service id from the site catalog (see research-services.constants.ts), `other` or `transcription`.
+  serviceId       String
+  fullName        String
+  email           String
+  phone           String?
+  organization    String?
+  /// The problem or situation behind the request (research requests only).
+  problem         String?               @db.Text
+  /// What the client wants to find out (research requests only).
+  goal            String?               @db.Text
+  /// Data the client already has, or who should be surveyed; for a transcription, the client's wishes.
+  dataInfo        String?               @db.Text
+  /// Desired timeline code: month | quarter | long | open; for a transcription urgent | standard | flexible.
+  deadline        String?
+  /// Transcription: link to the audio or video to transcribe.
+  mediaUrl        String?               @db.Text
+  /// Transcription: language of the recording (kk | ru | mixed).
+  mediaLanguage   String?
+  /// Transcription: approximate length of the recording, in minutes.
+  durationMinutes Int?
   /// Site language the form was sent in (ru | kk).
-  language     String                @default("ru")
-  status       ResearchRequestStatus @default(NEW)
+  language        String                @default("ru")
+  status          ResearchRequestStatus @default(NEW)
   /// Internal admin note, never shown to the client.
-  adminNote    String?               @db.Text
+  adminNote       String?               @db.Text
   /// Set when the client was signed in.
-  userId       String?
-  createdAt    DateTime              @default(now())
-  updatedAt    DateTime              @updatedAt
+  userId          String?
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
 
   user User? @relation("ResearchRequestUser", fields: [userId], references: [id], onDelete: SetNull)
 

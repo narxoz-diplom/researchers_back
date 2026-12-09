@@ -118,6 +118,66 @@ describe('Research service requests (e2e)', () => {
       .expect(400);
   });
 
+  it('a guest orders a transcription by link; it lands in the same inbox', async () => {
+    const email = uniqueEmail('transcription');
+    const res = await http()
+      .post('/api/v1/research-requests/transcription')
+      .send({
+        fullName: 'Ерлан Сәрсенов',
+        email,
+        mediaUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+        mediaLanguage: 'mixed',
+        durationMinutes: 45,
+        deadline: 'urgent',
+        details: 'Нужны тайм-коды и имена спикеров',
+        phone: '',
+        consent: true,
+      })
+      .expect(201);
+
+    const stored = await prisma.researchRequest.findUniqueOrThrow({
+      where: { id: (res.body as { id: string }).id },
+    });
+    expect(stored).toMatchObject({
+      serviceId: 'transcription',
+      email,
+      mediaUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+      mediaLanguage: 'mixed',
+      durationMinutes: 45,
+      deadline: 'urgent',
+      dataInfo: 'Нужны тайм-коды и имена спикеров',
+      problem: null,
+      goal: null,
+      phone: null,
+      status: 'NEW',
+      userId: null,
+    });
+  });
+
+  it('a transcription needs a web link, a known language and consent', async () => {
+    const base = {
+      fullName: 'Ерлан Сәрсенов',
+      email: uniqueEmail('transcription-bad'),
+      mediaUrl: 'https://drive.google.com/file/d/abc/view',
+      mediaLanguage: 'kk',
+      consent: true,
+    };
+    for (const overrides of [
+      { mediaUrl: 'не ссылка' },
+      { mediaUrl: 'ftp://example.com/a.mp3' },
+      { mediaUrl: undefined },
+      { mediaLanguage: 'en' },
+      { durationMinutes: 0 },
+      { deadline: 'month' },
+      { consent: false },
+    ]) {
+      await http()
+        .post('/api/v1/research-requests/transcription')
+        .send({ ...base, ...overrides })
+        .expect(400);
+    }
+  });
+
   it('a filled spam trap is answered as usual but nothing is stored', async () => {
     const body = validRequest({ website: 'https://spam.example' });
     await http().post('/api/v1/research-requests').send(body).expect(201);

@@ -3,6 +3,11 @@ import { ConfigService } from '@nestjs/config';
 import {
   RESEARCH_DEADLINE_TITLES_RU,
   RESEARCH_SERVICE_TITLES_RU,
+  TRANSCRIPTION_DEADLINE_TITLES_RU,
+  TRANSCRIPTION_LANGUAGE_TITLES_RU,
+  TRANSCRIPTION_SERVICE_TITLE_RU,
+  type TranscriptionDeadline,
+  type TranscriptionLanguage,
   type ResearchDeadline,
   type ResearchServiceId,
 } from '../research-requests/research-services.constants';
@@ -172,6 +177,64 @@ export class TelegramService implements OnModuleInit {
     await this.sendMessage(
       text,
       `Заявка на исследование — ${payload.email} — ${service}`,
+    );
+  }
+
+  async notifyTranscriptionRequest(payload: {
+    fullName: string;
+    email: string;
+    phone: string | null;
+    organization: string | null;
+    mediaUrl: string;
+    mediaLanguage: string;
+    durationMinutes: number | null;
+    details: string | null;
+    deadline: string | null;
+    submittedAt: Date;
+  }): Promise<void> {
+    const language =
+      TRANSCRIPTION_LANGUAGE_TITLES_RU[
+        payload.mediaLanguage as TranscriptionLanguage
+      ] ?? payload.mediaLanguage;
+    const deadline = payload.deadline
+      ? (TRANSCRIPTION_DEADLINE_TITLES_RU[
+          payload.deadline as TranscriptionDeadline
+        ] ?? payload.deadline)
+      : null;
+    const details = payload.details
+      ? this.escapeHtml(
+          payload.details.length > 700
+            ? `${payload.details.slice(0, 700)}…`
+            : payload.details,
+        )
+      : null;
+
+    const text = [
+      `📝 <b>Новая заявка: ${TRANSCRIPTION_SERVICE_TITLE_RU.toLowerCase()}</b>`,
+      '',
+      `🔗 <b>Запись:</b> ${this.escapeHtml(payload.mediaUrl)}`,
+      `🗣 <b>Язык:</b> ${this.escapeHtml(language)}`,
+      ...(payload.durationMinutes
+        ? [`⏳ <b>Длительность:</b> ~${payload.durationMinutes} мин`]
+        : []),
+      ...(deadline ? [`⏱ <b>Сроки:</b> ${this.escapeHtml(deadline)}`] : []),
+      `👤 <b>Имя:</b> ${this.escapeHtml(payload.fullName)}`,
+      `✉️ <b>Email:</b> ${this.escapeHtml(payload.email)}`,
+      ...(payload.phone
+        ? [`📞 <b>Телефон:</b> ${this.escapeHtml(payload.phone)}`]
+        : []),
+      ...(payload.organization
+        ? [`🏛 <b>Организация:</b> ${this.escapeHtml(payload.organization)}`]
+        : []),
+      `🕐 <b>Дата:</b> ${this.escapeHtml(this.formatDate(payload.submittedAt))}`,
+      ...(details ? ['', `<b>Пожелания:</b>\n${details}`] : []),
+      '',
+      'Заявка — в админке: «Заявки на исследования».',
+    ].join('\n');
+
+    await this.sendMessage(
+      text,
+      `${TRANSCRIPTION_SERVICE_TITLE_RU} — ${payload.email}`,
     );
   }
 

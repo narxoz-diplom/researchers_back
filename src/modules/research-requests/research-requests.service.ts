@@ -5,12 +5,15 @@ import { ErrorCode } from '../../common/errors/error-codes';
 import { PrismaService } from '../../prisma/prisma.service';
 import { TelegramService } from '../telegram/telegram.service';
 import { CreateResearchRequestDto } from './dto/create-research-request.dto';
+import { CreateTranscriptionRequestDto } from './dto/create-transcription-request.dto';
+import type { ResearchContactDto } from './dto/research-contact.dto';
 import {
   ResearchRequestCreatedDto,
   ResearchRequestDto,
   ResearchRequestStatsDto,
 } from './dto/research-request-response.dto';
 import { UpdateResearchRequestDto } from './dto/update-research-request.dto';
+import { TRANSCRIPTION_SERVICE_ID } from './research-services.constants';
 
 /** The admin list shows the newest requests; older ones stay in the database. */
 const ADMIN_LIST_LIMIT = 300;
@@ -28,13 +31,7 @@ export class ResearchRequestsService {
     dto: CreateResearchRequestDto,
     user: JwtPayloadUser | null,
   ): Promise<ResearchRequestCreatedDto> {
-    // Bots fill every field, the hidden one included: answer as usual, store nothing.
-    if (dto.website?.trim()) {
-      this.logger.warn(
-        `Research request dropped by the spam trap: ${dto.email}`,
-      );
-      return { id: 'received', createdAt: new Date() };
-    }
+    if (this.isSpam(dto)) return this.spamReply();
 
     const request = await this.prisma.researchRequest.create({
       data: {
@@ -59,8 +56,8 @@ export class ResearchRequestsService {
         email: request.email,
         phone: request.phone,
         organization: request.organization,
-        problem: request.problem,
-        goal: request.goal,
+        problem: dto.problem,
+        goal: dto.goal,
         dataInfo: request.dataInfo,
         deadline: request.deadline,
         submittedAt: request.createdAt,
@@ -69,6 +66,52 @@ export class ResearchRequestsService {
         const message = err instanceof Error ? err.message : String(err);
         this.logger.error(
           `Telegram research request notification error: ${message}`,
+        );
+      });
+
+    return { id: request.id, createdAt: request.createdAt };
+  }
+
+  async createTranscription(
+    dto: CreateTranscriptionRequestDto,
+    user: JwtPayloadUser | null,
+  ): Promise<ResearchRequestCreatedDto> {
+    if (this.isSpam(dto)) return this.spamReply();
+
+    const request = await this.prisma.researchRequest.create({
+      data: {
+        serviceId: TRANSCRIPTION_SERVICE_ID,
+        fullName: dto.fullName,
+        email: dto.email,
+        phone: dto.phone ?? null,
+        organization: dto.organization ?? null,
+        mediaUrl: dto.mediaUrl,
+        mediaLanguage: dto.mediaLanguage,
+        durationMinutes: dto.durationMinutes ?? null,
+        dataInfo: dto.details ?? null,
+        deadline: dto.deadline ?? null,
+        language: dto.language ?? 'ru',
+        userId: user?.id ?? null,
+      },
+    });
+
+    void this.telegramService
+      .notifyTranscriptionRequest({
+        fullName: request.fullName,
+        email: request.email,
+        phone: request.phone,
+        organization: request.organization,
+        mediaUrl: dto.mediaUrl,
+        mediaLanguage: dto.mediaLanguage,
+        durationMinutes: request.durationMinutes,
+        details: request.dataInfo,
+        deadline: request.deadline,
+        submittedAt: request.createdAt,
+      })
+      .catch((err: unknown) => {
+        const message = err instanceof Error ? err.message : String(err);
+        this.logger.error(
+          `Telegram transcription request notification error: ${message}`,
         );
       });
 
@@ -100,6 +143,17 @@ export class ResearchRequestsService {
       stats[group.status] = group._count._all;
     }
     return stats;
+  }
+
+  /** Bots fill every field, the hidden one included: answer as usual, store nothing. */
+  private isSpam(dto: ResearchContactDto): boolean {
+    if (!dto.website?.trim()) return false;
+    this.logger.warn(`Research request dropped by the spam trap: ${dto.email}`);
+    return true;
+  }
+
+  private spamReply(): ResearchRequestCreatedDto {
+    return { id: 'received', createdAt: new Date() };
   }
 
   async update(

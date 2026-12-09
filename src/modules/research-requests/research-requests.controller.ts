@@ -26,6 +26,7 @@ import { Public } from '../../common/decorators/public.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { OptionalJwtAuthGuard } from '../../common/guards/optional-jwt-auth.guard';
 import { CreateResearchRequestDto } from './dto/create-research-request.dto';
+import { CreateTranscriptionRequestDto } from './dto/create-transcription-request.dto';
 import {
   ResearchRequestCreatedDto,
   ResearchRequestDto,
@@ -57,6 +58,25 @@ export class ResearchRequestsController {
     @OptionalUser() user: JwtPayloadUser | null,
   ): Promise<ResearchRequestCreatedDto> {
     return this.service.create(dto, user);
+  }
+
+  @Public()
+  @UseGuards(OptionalJwtAuthGuard, ThrottlerGuard)
+  @Throttle({ default: { limit: 10, ttl: 10 * 60_000 } })
+  @Post('transcription')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({
+    summary:
+      'Order a transcription («Стенограмма») of an audio or video by link (guests too)',
+  })
+  @ApiResponse({ status: 201, type: ResearchRequestCreatedDto })
+  @ApiResponse({ status: 400, description: 'Validation failed' })
+  @ApiResponse({ status: 429, description: 'Too many requests' })
+  createTranscription(
+    @Body() dto: CreateTranscriptionRequestDto,
+    @OptionalUser() user: JwtPayloadUser | null,
+  ): Promise<ResearchRequestCreatedDto> {
+    return this.service.createTranscription(dto, user);
   }
 }
 

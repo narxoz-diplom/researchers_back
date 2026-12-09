@@ -29,17 +29,35 @@ export class ResearchRequestDto {
   @ApiPropertyOptional({ nullable: true })
   organization: string | null;
 
-  @ApiProperty()
-  problem: string;
+  @ApiPropertyOptional({ nullable: true })
+  problem: string | null;
 
-  @ApiProperty()
-  goal: string;
+  @ApiPropertyOptional({ nullable: true })
+  goal: string | null;
 
   @ApiPropertyOptional({ nullable: true })
   dataInfo: string | null;
 
   @ApiPropertyOptional({ nullable: true })
   deadline: string | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    description: 'Transcription: link to the recording',
+  })
+  mediaUrl: string | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    description: 'Transcription: kk | ru | mixed',
+  })
+  mediaLanguage: string | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    description: 'Transcription: approximate length, minutes',
+  })
+  durationMinutes: number | null;
 
   @ApiProperty()
   language: string;

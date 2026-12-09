@@ -52,3 +52,41 @@ export const RESEARCH_DEADLINE_TITLES_RU: Record<ResearchDeadline, string> = {
   long: 'более 3 месяцев',
   open: 'сроки не определены',
 };
+
+/**
+ * Transcription («Стенограмма») requests share the research requests inbox:
+ * the client sends a link to the audio or video instead of a problem statement.
+ */
+export const TRANSCRIPTION_SERVICE_ID = 'transcription';
+
+export const TRANSCRIPTION_SERVICE_TITLE_RU = 'Стенограмма аудио и видео';
+
+export const TRANSCRIPTION_LANGUAGES = ['kk', 'ru', 'mixed'] as const;
+
+export type TranscriptionLanguage = (typeof TRANSCRIPTION_LANGUAGES)[number];
+
+export const TRANSCRIPTION_LANGUAGE_TITLES_RU: Record<
+  TranscriptionLanguage,
+  string
+> = {
+  kk: 'казахский',
+  ru: 'русский',
+  mixed: 'казахский и русский вперемешку',
+};
+
+export const TRANSCRIPTION_DEADLINES = [
+  'urgent',
+  'standard',
+  'flexible',
+] as const;
+
+export type TranscriptionDeadline = (typeof TRANSCRIPTION_DEADLINES)[number];
+
+export const TRANSCRIPTION_DEADLINE_TITLES_RU: Record<
+  TranscriptionDeadline,
+  string
+> = {
+  urgent: 'срочно, за 24 часа',
+  standard: 'стандартно, 2–3 рабочих дня',
+  flexible: 'не срочно',
+};
