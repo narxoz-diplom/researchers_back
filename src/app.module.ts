@@ -21,6 +21,7 @@ import { LandingSectionsModule } from './modules/landing-sections/landing-sectio
 import { TelegramModule } from './modules/telegram/telegram.module';
 import { AuthorsModule } from './modules/authors/authors.module';
 import { FeedbackModule } from './modules/feedback/feedback.module';
+import { ResearchRequestsModule } from './modules/research-requests/research-requests.module';
 
 @Module({
   imports: [
@@ -43,6 +44,7 @@ import { FeedbackModule } from './modules/feedback/feedback.module';
     TelegramModule,
     AuthorsModule,
     FeedbackModule,
+    ResearchRequestsModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: JwtAuthGuard },

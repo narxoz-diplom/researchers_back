@@ -1,5 +1,11 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import {
+  RESEARCH_DEADLINE_TITLES_RU,
+  RESEARCH_SERVICE_TITLES_RU,
+  type ResearchDeadline,
+  type ResearchServiceId,
+} from '../research-requests/research-services.constants';
 
 export type EnrollmentTelegramEvent =
   | 'request'
@@ -113,6 +119,60 @@ export class TelegramService implements OnModuleInit {
     ].join('\n');
 
     await this.sendMessage(text, `Feedback — ${payload.email}`);
+  }
+
+  async notifyResearchRequest(payload: {
+    serviceId: string;
+    fullName: string;
+    email: string;
+    phone: string | null;
+    organization: string | null;
+    problem: string;
+    goal: string;
+    dataInfo: string | null;
+    deadline: string | null;
+    submittedAt: Date;
+  }): Promise<void> {
+    const service =
+      RESEARCH_SERVICE_TITLES_RU[payload.serviceId as ResearchServiceId] ??
+      payload.serviceId;
+    const deadline = payload.deadline
+      ? (RESEARCH_DEADLINE_TITLES_RU[payload.deadline as ResearchDeadline] ??
+        payload.deadline)
+      : null;
+    // Telegram caps a message at 4096 characters: long answers are cut short.
+    const clip = (value: string) =>
+      this.escapeHtml(value.length > 700 ? `${value.slice(0, 700)}…` : value);
+
+    const text = [
+      `🔬 <b>Новая заявка на исследование</b>`,
+      '',
+      `🧭 <b>Услуга:</b> ${this.escapeHtml(service)}`,
+      `👤 <b>Имя:</b> ${this.escapeHtml(payload.fullName)}`,
+      `✉️ <b>Email:</b> ${this.escapeHtml(payload.email)}`,
+      ...(payload.phone
+        ? [`📞 <b>Телефон:</b> ${this.escapeHtml(payload.phone)}`]
+        : []),
+      ...(payload.organization
+        ? [`🏛 <b>Организация:</b> ${this.escapeHtml(payload.organization)}`]
+        : []),
+      ...(deadline ? [`⏱ <b>Сроки:</b> ${this.escapeHtml(deadline)}`] : []),
+      `🕐 <b>Дата:</b> ${this.escapeHtml(this.formatDate(payload.submittedAt))}`,
+      '',
+      `<b>Проблема:</b>\n${clip(payload.problem)}`,
+      '',
+      `<b>Что нужно выяснить:</b>\n${clip(payload.goal)}`,
+      ...(payload.dataInfo
+        ? ['', `<b>Данные / респонденты:</b>\n${clip(payload.dataInfo)}`]
+        : []),
+      '',
+      'Заявка — в админке: «Заявки на исследования».',
+    ].join('\n');
+
+    await this.sendMessage(
+      text,
+      `Заявка на исследование — ${payload.email} — ${service}`,
+    );
   }
 
   private titleForEvent(event: EnrollmentTelegramEvent): string {

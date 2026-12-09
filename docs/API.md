@@ -119,6 +119,12 @@ Lesson files under `uploads/courses/<id>/lessons/` are **not** served by the pub
 - `GET /landing-sections` — public
 - `PATCH /landing-sections/:slug` — ADMIN only (site copy, not course content)
 
+### Research services requests
+- `POST /research-requests` — public (optional JWT links the request to the account); body: `serviceId` (`research-design` | `survey` | `interviews` | `data-analysis` | `qualitative` | `model-testing` | `market-research` | `dissertation-support` | `reviews-analysis` | `web-scraping` | `text-mining` | `satellite-data` | `secondary-data` | `other`), `fullName`, `email`, optional `phone`, `organization`, `problem` (20–3000), `goal` (10–3000), optional `dataInfo`, `deadline` (`month` | `quarter` | `long` | `open`), `language` (`ru` | `kk`), `consent: true`. Rate-limited to 10 per 10 minutes per IP; the team is notified in Telegram
+- `GET /admin/research-requests?status=NEW|IN_PROGRESS|DONE|REJECTED` — ADMIN, newest first
+- `GET /admin/research-requests/stats` — ADMIN: count per status
+- `PATCH /admin/research-requests/:id` — ADMIN: `status` and/or `adminNote` (empty string clears it)
+
 ### Progress
 - `POST /lessons/:id/complete` — JWT + subscription
 - `DELETE /lessons/:id/complete` — JWT

@@ -83,6 +83,13 @@ enum AuthorStatus {
   REJECTED
 }
 
+enum ResearchRequestStatus {
+  NEW
+  IN_PROGRESS
+  DONE
+  REJECTED
+}
+
 model User {
   id            String        @id @default(cuid())
   email         String        @unique
@@ -111,6 +118,7 @@ model User {
   enrollmentEvents        CourseEnrollmentEvent[]  @relation("EnrollmentEventActor")
   authorAiSettings        AuthorAiSettings?
   lessonChatUsage         LessonChatUsage[]
+  researchRequests        ResearchRequest[]        @relation("ResearchRequestUser")
 }
 
 /// Public offer filled in by an author at signup; reviewed by an admin.
@@ -473,4 +481,37 @@ model Progress {
   lesson Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
 
   @@unique([userId, lessonId])
+}
+
+/// A request for a research service, left on the public «Research services» page.
+model ResearchRequest {
+  id           String                @id @default(cuid())
+  /// Service id from the site catalog (see research-services.constants.ts), or `other`.
+  serviceId    String
+  fullName     String
+  email        String
+  phone        String?
+  organization String?
+  /// The problem or situation behind the request.
+  problem      String                @db.Text
+  /// What the client wants to find out.
+  goal         String                @db.Text
+  /// Data the client already has, or who should be surveyed.
+  dataInfo     String?               @db.Text
+  /// Desired timeline code: month | quarter | long | open.
+  deadline     String?
+  /// Site language the form was sent in (ru | kk).
+  language     String                @default("ru")
+  status       ResearchRequestStatus @default(NEW)
+  /// Internal admin note, never shown to the client.
+  adminNote    String?               @db.Text
+  /// Set when the client was signed in.
+  userId       String?
+  createdAt    DateTime              @default(now())
+  updatedAt    DateTime              @updatedAt
+
+  user User? @relation("ResearchRequestUser", fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([userId])
 }
