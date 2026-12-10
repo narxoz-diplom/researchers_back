@@ -34,3 +34,8 @@ export class AuthResponseDto {
   @ApiProperty({ type: AuthUserDto })
   user: AuthUserDto;
 }
+
+export class VerifyEmailResponseDto extends AuthResponseDto {
+  @ApiProperty({ example: 'EMAIL_VERIFIED' })
+  message: 'EMAIL_VERIFIED';
+}

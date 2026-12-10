@@ -20,7 +20,11 @@ import type { JwtPayloadUser } from '../../common/decorators/current-user.decora
 import { ApiCommonErrors } from '../../common/decorators/api-error-responses.decorator';
 import { Public } from '../../common/decorators/public.decorator';
 import { AuthService } from './auth.service';
-import { AuthResponseDto, AuthUserDto } from './dto/auth-response.dto';
+import {
+  AuthResponseDto,
+  AuthUserDto,
+  VerifyEmailResponseDto,
+} from './dto/auth-response.dto';
 import { LoginDto } from './dto/login.dto';
 import { LogoutDto } from './dto/logout.dto';
 import { MessageResponseDto } from './dto/message-response.dto';
@@ -63,10 +67,15 @@ export class AuthController {
   @Public()
   @HttpCode(HttpStatus.OK)
   @Post('verify-email')
-  @ApiOperation({ summary: 'Verify email with token from registration email' })
-  @ApiResponse({ status: 200, type: MessageResponseDto })
-  verifyEmailPost(@Body() dto: VerifyEmailDto): Promise<MessageResponseDto> {
-    return this.authService.verifyEmail(dto.token);
+  @ApiOperation({
+    summary:
+      'Verify email with token from registration email and sign the user in',
+  })
+  @ApiResponse({ status: 200, type: VerifyEmailResponseDto })
+  verifyEmailPost(
+    @Body() dto: VerifyEmailDto,
+  ): Promise<VerifyEmailResponseDto> {
+    return this.authService.verifyEmailAndSignIn(dto.token);
   }
 
   @Public()

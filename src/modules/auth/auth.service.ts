@@ -79,9 +79,9 @@ export class AuthService {
       },
     });
 
-    // Two activation paths: the user may confirm the account from the emailed
-    // link themselves, or wait for the admin, who is notified of every signup
-    // and confirms it from the Users page (which also sends the approval letter).
+    // The user activates the account from the emailed link — no admin step is
+    // needed. The admin is still notified of every signup and can confirm it by
+    // hand from the Users page if the letter never arrives.
     let verifyUrl: string | undefined;
     let mailFailed: true | undefined;
     try {
@@ -104,7 +104,7 @@ export class AuthService {
     }
 
     return {
-      message: 'AWAIT_ADMIN_APPROVAL',
+      message: 'VERIFY_EMAIL',
       email: user.email,
       ...(verifyUrl ? this.devVerifyUrl(verifyUrl) : {}),
       ...(mailFailed ? { mailFailed } : {}),
@@ -130,7 +130,8 @@ export class AuthService {
       `Email: ${user.email}`,
       `Рөлі: ${user.role === Role.AUTHOR ? 'Автор' : 'Оқырман'}`,
       '',
-      `Тіркелуді растау: ${frontendUrl}/admin/users`,
+      'Қолданушы тіркелуді email-дегі сілтеме арқылы өзі растайды.',
+      `Хат жетпесе, қолмен растауға болады: ${frontendUrl}/admin/users`,
     ].join('\n');
     void this.mailService
       .sendTemplatedEmail({
@@ -162,7 +163,25 @@ export class AuthService {
     return this.issueTokens(user);
   }
 
+  /** Confirms the email from the emailed link; the account is active at once. */
   async verifyEmail(token: string): Promise<{ message: 'EMAIL_VERIFIED' }> {
+    await this.consumeVerificationToken(token);
+    return { message: 'EMAIL_VERIFIED' };
+  }
+
+  /**
+   * Same confirmation, and the user is signed in straight away: the token
+   * proves ownership of the mailbox, so there is no reason to ask for the
+   * password again right after registration.
+   */
+  async verifyEmailAndSignIn(
+    token: string,
+  ): Promise<{ message: 'EMAIL_VERIFIED' } & AuthResponseDto> {
+    const user = await this.consumeVerificationToken(token);
+    return { message: 'EMAIL_VERIFIED', ...(await this.issueTokens(user)) };
+  }
+
+  private async consumeVerificationToken(token: string): Promise<User> {
     const tokenHash = this.hashToken(token);
     const record = await this.prisma.emailVerificationToken.findUnique({
       where: { tokenHash },
@@ -185,12 +204,12 @@ export class AuthService {
       throw new BadRequestException(ErrorCode.EMAIL_ALREADY_VERIFIED);
     }
 
-    await this.usersRepository.markEmailVerified(record.userId);
+    const user = await this.usersRepository.markEmailVerified(record.userId);
     await this.prisma.emailVerificationToken.deleteMany({
       where: { userId: record.userId },
     });
 
-    return { message: 'EMAIL_VERIFIED' };
+    return user;
   }
 
   async resendVerification(

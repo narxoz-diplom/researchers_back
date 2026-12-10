@@ -5,11 +5,11 @@ const DEV_VERIFY_URL_DESCRIPTION =
 
 export class RegisterResponseDto {
   @ApiProperty({
-    example: 'AWAIT_ADMIN_APPROVAL',
+    example: 'VERIFY_EMAIL',
     description:
-      'The account was created. It becomes active when the user follows the emailed confirmation link, or when an administrator confirms it.',
+      'The account was created. It becomes active as soon as the user follows the emailed confirmation link (an administrator can also confirm it by hand).',
   })
-  message: 'AWAIT_ADMIN_APPROVAL';
+  message: 'VERIFY_EMAIL';
 
   @ApiProperty()
   email: string;

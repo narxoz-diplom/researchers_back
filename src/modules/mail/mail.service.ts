@@ -109,27 +109,38 @@ export class MailService implements OnModuleInit {
   async sendVerificationEmail(
     payload: VerificationEmailPayload,
   ): Promise<void> {
-    const subject = 'Подтвердите email — Researchers.kz';
+    const subject = 'Email растау / Подтвердите email — Researchers.kz';
     const text = [
+      `Сәлеметсіз бе, ${payload.fullName}!`,
+      '',
+      'Researchers.kz сайтында тіркелуді аяқтау үшін email-ді растаңыз:',
+      payload.verifyUrl,
+      '',
+      'Сілтеме 24 сағат жарамды. Тіркелмеген болсаңыз, бұл хатты елемеңіз.',
+      '',
+      '---',
+      '',
       `Здравствуйте, ${payload.fullName}!`,
       '',
-      'Подтвердите email, чтобы войти в Researchers.kz:',
+      'Подтвердите email, чтобы завершить регистрацию в Researchers.kz:',
       payload.verifyUrl,
       '',
       'Ссылка действует 24 часа. Если вы не регистрировались — проигнорируйте это письмо.',
     ].join('\n');
 
+    const name = this.escapeHtml(payload.fullName);
     const html = `
       <div style="font-family:Inter,Arial,sans-serif;line-height:1.6;color:#111827;max-width:560px">
         <h2 style="margin:0 0 12px">Researchers.kz</h2>
-        <p>Здравствуйте, <strong>${this.escapeHtml(payload.fullName)}</strong>!</p>
-        <p>Подтвердите email, чтобы завершить регистрацию:</p>
+        <p>Сәлеметсіз бе, <strong>${name}</strong>!</p>
+        <p>Тіркелуді аяқтау үшін email-ді растаңыз — бұдан кейін бірден кіресіз.</p>
+        <p style="color:#6b7280">Здравствуйте! Подтвердите email, чтобы завершить регистрацию — после этого вы сразу войдёте в аккаунт.</p>
         <p>
           <a href="${payload.verifyUrl}" style="display:inline-block;background:#2563eb;color:#fff;text-decoration:none;padding:12px 20px;border-radius:8px;font-weight:600">
-            Подтвердить email
+            Email растау / Подтвердить email
           </a>
         </p>
-        <p style="font-size:13px;color:#6b7280">Ссылка действует 24 часа.</p>
+        <p style="font-size:13px;color:#6b7280">Сілтеме 24 сағат жарамды. · Ссылка действует 24 часа.</p>
         <p style="font-size:12px;color:#9ca3af;word-break:break-all">${payload.verifyUrl}</p>
       </div>
     `;
