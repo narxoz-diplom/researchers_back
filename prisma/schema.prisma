@@ -119,6 +119,7 @@ model User {
   authorAiSettings        AuthorAiSettings?
   lessonChatUsage         LessonChatUsage[]
   researchRequests        ResearchRequest[]        @relation("ResearchRequestUser")
+  courseViews             CourseView[]
 }
 
 /// Public offer filled in by an author at signup; reviewed by an admin.
@@ -253,6 +254,7 @@ model Course {
   lessons     Lesson[]
   enrollments CourseEnrollment[]
   reviews     CourseReview[]
+  views       CourseView[]
 
   @@index([authorId, status])
   @@index([status])
@@ -520,4 +522,24 @@ model ResearchRequest {
 
   @@index([status, createdAt])
   @@index([userId])
+}
+
+/// One opening of a published course page, for the admin dashboard. Editors' own
+/// opens are not recorded, and a viewer reopening the same course within 30 minutes
+/// counts once.
+model CourseView {
+  id        String   @id @default(cuid())
+  courseId  String
+  userId    String?
+  /// "u:<userId>" when signed in, otherwise "g:<hash of IP and browser>" — the raw
+  /// IP is never stored.
+  viewerKey String
+  createdAt DateTime @default(now())
+
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  user   User?  @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([courseId, createdAt])
+  @@index([viewerKey, courseId, createdAt])
 }

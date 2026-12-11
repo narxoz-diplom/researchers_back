@@ -22,6 +22,7 @@ import { TelegramModule } from './modules/telegram/telegram.module';
 import { AuthorsModule } from './modules/authors/authors.module';
 import { FeedbackModule } from './modules/feedback/feedback.module';
 import { ResearchRequestsModule } from './modules/research-requests/research-requests.module';
+import { AnalyticsModule } from './modules/analytics/analytics.module';
 
 @Module({
   imports: [
@@ -45,6 +46,7 @@ import { ResearchRequestsModule } from './modules/research-requests/research-req
     AuthorsModule,
     FeedbackModule,
     ResearchRequestsModule,
+    AnalyticsModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: JwtAuthGuard },
