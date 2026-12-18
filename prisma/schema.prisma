@@ -120,6 +120,7 @@ model User {
   lessonChatUsage         LessonChatUsage[]
   researchRequests        ResearchRequest[]        @relation("ResearchRequestUser")
   courseViews             CourseView[]
+  articleReviewUsage      ArticleReviewUsage[]
 }
 
 /// Public offer filled in by an author at signup; reviewed by an admin.
@@ -171,6 +172,19 @@ model LessonChatUsage {
 
   @@unique([userId, periodStart])
   @@index([userId])
+}
+
+/// How many AI article reviews a user has run this month. The manuscript itself is never stored.
+model ArticleReviewUsage {
+  id          String   @id @default(cuid())
+  userId      String
+  periodStart DateTime
+  reviewCount Int      @default(0)
+  tokenCount  Int      @default(0)
+  updatedAt   DateTime @updatedAt
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, periodStart])
 }
 
 model RefreshToken {

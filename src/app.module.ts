@@ -23,6 +23,7 @@ import { AuthorsModule } from './modules/authors/authors.module';
 import { FeedbackModule } from './modules/feedback/feedback.module';
 import { ResearchRequestsModule } from './modules/research-requests/research-requests.module';
 import { AnalyticsModule } from './modules/analytics/analytics.module';
+import { ArticleReviewModule } from './modules/article-review/article-review.module';
 
 @Module({
   imports: [
@@ -47,6 +48,7 @@ import { AnalyticsModule } from './modules/analytics/analytics.module';
     FeedbackModule,
     ResearchRequestsModule,
     AnalyticsModule,
+    ArticleReviewModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: JwtAuthGuard },

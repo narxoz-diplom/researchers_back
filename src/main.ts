@@ -13,6 +13,9 @@ async function bootstrap() {
 
   setupUploadsStatic(app);
 
+  // Express stops at 100 KB by default; a manuscript sent to the article review is larger.
+  app.useBodyParser('json', { limit: '1mb' });
+
   app.setGlobalPrefix('api/v1');
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
   app.useGlobalFilters(new GlobalExceptionFilter());
