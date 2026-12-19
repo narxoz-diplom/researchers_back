@@ -238,6 +238,25 @@ export class TelegramService implements OnModuleInit {
     );
   }
 
+  async notifyProPayment(payload: {
+    email: string;
+    amount: number;
+    days: number;
+    submittedAt: Date;
+  }): Promise<void> {
+    const text = [
+      '💳 <b>Оплата PRO через Kaspi QR — проверьте</b>',
+      '',
+      `👤 <b>Email:</b> ${this.escapeHtml(payload.email)}`,
+      `💰 <b>Сумма:</b> ${this.escapeHtml(this.formatKzt(payload.amount * 100))} за ${payload.days} дн.`,
+      `🕐 <b>Дата:</b> ${this.escapeHtml(this.formatDate(payload.submittedAt))}`,
+      '',
+      'Подтвердить — в админке: «Data Analysis Lab» → «Оплаты».',
+    ].join('\n');
+
+    await this.sendMessage(text, `Оплата PRO — ${payload.email}`);
+  }
+
   private titleForEvent(event: EnrollmentTelegramEvent): string {
     switch (event) {
       case 'purchase':

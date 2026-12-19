@@ -26,6 +26,7 @@ import { AnalyticsModule } from './modules/analytics/analytics.module';
 import { ArticleReviewModule } from './modules/article-review/article-review.module';
 import { JournalFinderModule } from './modules/journal-finder/journal-finder.module';
 import { KzJournalsModule } from './modules/kz-journals/kz-journals.module';
+import { DataLabModule } from './modules/data-lab/data-lab.module';
 
 @Module({
   imports: [
@@ -53,6 +54,7 @@ import { KzJournalsModule } from './modules/kz-journals/kz-journals.module';
     ArticleReviewModule,
     JournalFinderModule,
     KzJournalsModule,
+    DataLabModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: JwtAuthGuard },

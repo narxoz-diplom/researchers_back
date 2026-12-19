@@ -28,7 +28,7 @@ COPY --from=build --chown=nestjs:nodejs /app/prisma ./prisma
 COPY --from=build --chown=nestjs:nodejs /app/package*.json ./
 
 # nestjs user cannot mkdir under /app (owned by root); create local upload dir at build time
-RUN mkdir -p /app/uploads && chown nestjs:nodejs /app/uploads
+RUN mkdir -p /app/uploads /app/lab-files && chown nestjs:nodejs /app/uploads /app/lab-files && chmod 700 /app/lab-files
 
 USER nestjs
 EXPOSE 8080

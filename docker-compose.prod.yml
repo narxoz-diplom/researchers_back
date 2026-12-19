@@ -94,16 +94,48 @@ services:
       PUBLIC_API_URL: ${PUBLIC_API_URL:?PUBLIC_API_URL is required}
       RAG_CALLBACK_SECRET: ${RAG_CALLBACK_SECRET:-}
       AI_ENCRYPTION_KEY: ${AI_ENCRYPTION_KEY:-}
+      LAB_URL: http://lab:8000
+      LAB_FILES_DIR: /app/lab-files
     tmpfs:
       - /app/uploads:uid=1001,gid=1001,mode=0750
+    volumes:
+      - lab_files:/app/lab-files
     networks:
       - internal
+      - lab
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/api/v1/health || exit 1"]
       interval: 30s
       timeout: 5s
       retries: 3
       start_period: 30s
+
+  # Data Analysis Lab: runs the users' own Python and R code, so it is shut off
+  # from the internet and from every service but the api. Started by deploy.sh
+  # (profile "lab") once its image exists; the site works without it.
+  lab:
+    image: ghcr.io/${IMAGE_OWNER}/researchers-lab:${LAB_IMAGE_TAG:-latest}
+    container_name: researchers-lab
+    profiles: ["lab"]
+    <<: *default-restart
+    logging: *default-logging
+    init: true
+    read_only: true
+    tmpfs:
+      - /jobs:mode=0711,size=512m
+    cap_drop: [ALL]
+    cap_add: [CHOWN, KILL, SETGID, SETUID]
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 200
+    mem_limit: ${LAB_MEMORY:-1536m}
+    memswap_limit: ${LAB_MEMORY:-1536m}
+    cpu_shares: 512
+    oom_score_adj: 1000
+    environment:
+      LAB_JOBS: ${LAB_JOBS:-2}
+    networks:
+      - lab
 
   web:
     image: ghcr.io/${IMAGE_OWNER}/researchers-web:${WEB_IMAGE_TAG:-latest}
@@ -239,7 +271,13 @@ volumes:
   letsencrypt:
   certbot_www:
   backups:
+  # Encrypted uploads of Data Analysis Lab. Not backed up on purpose: they are
+  # deleted after the retention period set in the admin panel.
+  lab_files:
 
 networks:
   internal:
     driver: bridge
+  lab:
+    driver: bridge
+    internal: true

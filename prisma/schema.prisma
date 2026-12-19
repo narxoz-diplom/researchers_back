@@ -127,6 +127,13 @@ model User {
   kzJournalSearches       KzJournalSearch[]
   kzJournalSearchUsage    KzJournalSearchUsage[]
   favoriteKzJournals      FavoriteKzJournal[]
+  labProjects             LabProject[]
+  labFiles                LabFile[]
+  labAnalyses             LabAnalysis[]
+  labUsage                LabUsage[]
+  labDemoUse              LabDemoUse?
+  proPayments             ProPayment[]             @relation("ProPaymentUser")
+  reviewedProPayments     ProPayment[]             @relation("ProPaymentReviewer")
 }
 
 /// Public offer filled in by an author at signup; reviewed by an admin.
@@ -708,4 +715,146 @@ model JournalMetric {
   import JournalDataImport @relation(fields: [importId], references: [id], onDelete: Cascade)
 
   @@unique([importId, issn])
+}
+
+/// Data Analysis Lab: one study with its files, analyses and talk with the assistant.
+model LabProject {
+  id        String   @id @default(cuid())
+  userId    String
+  topic     String
+  goal      String   @default("")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user     User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  files    LabFile[]
+  analyses LabAnalysis[]
+  messages LabMessage[]
+
+  @@index([userId, updatedAt])
+}
+
+/// The data itself is encrypted in the lab's own storage, never in the database.
+model LabFile {
+  id         String   @id @default(cuid())
+  userId     String
+  projectId  String
+  name       String
+  suffix     String
+  size       Int
+  isText     Boolean  @default(false)
+  isDemo     Boolean  @default(false)
+  dataKey    String
+  profileKey String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+
+  user     User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  project  LabProject    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  analyses LabAnalysis[]
+
+  @@index([userId])
+  @@index([projectId])
+  @@index([expiresAt])
+}
+
+enum LabStatus {
+  RUNNING
+  DONE
+  FAILED
+}
+
+model LabAnalysis {
+  id             String    @id @default(cuid())
+  userId         String
+  projectId      String
+  fileId         String?
+  fileName       String    @default("")
+  kind           String
+  title          String    @default("")
+  params         Json
+  isDemo         Boolean   @default(false)
+  status         LabStatus @default(RUNNING)
+  /// Where the encrypted result is; null until it is ready.
+  resultKey      String?
+  error          String?
+  interpretation Json?
+  expiresAt      DateTime
+  createdAt      DateTime  @default(now())
+  finishedAt     DateTime?
+
+  user    User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  project LabProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  file    LabFile?   @relation(fields: [fileId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([projectId, createdAt])
+  @@index([createdAt])
+  @@index([expiresAt])
+}
+
+model LabMessage {
+  id        String   @id @default(cuid())
+  projectId String
+  fromUser  Boolean
+  text      String
+  /// What the assistant offers to run; nothing starts without the user's click.
+  offers    Json?
+  createdAt DateTime @default(now())
+
+  project LabProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, createdAt])
+}
+
+/// One row per user and day (Asia/Almaty).
+model LabUsage {
+  userId     String
+  day        DateTime @db.Date
+  aiCount    Int      @default(0)
+  runCount   Int      @default(0)
+  tokenCount Int      @default(0)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, day])
+  @@index([day])
+}
+
+/// The one-time demo of a PRO analysis on the built-in sample.
+model LabDemoUse {
+  userId String   @id
+  usedAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model LabSettings {
+  id        String   @id @default("default")
+  data      Json
+  updatedAt DateTime @updatedAt
+}
+
+enum ProPaymentStatus {
+  PENDING
+  CONFIRMED
+  REJECTED
+}
+
+/// PRO paid through Kaspi QR: the user declares it, an admin checks the money and confirms.
+model ProPayment {
+  id           String           @id @default(cuid())
+  userId       String
+  amount       Int
+  days         Int
+  status       ProPaymentStatus @default(PENDING)
+  createdAt    DateTime         @default(now())
+  reviewedAt   DateTime?
+  reviewedById String?
+
+  user       User  @relation("ProPaymentUser", fields: [userId], references: [id], onDelete: Cascade)
+  reviewedBy User? @relation("ProPaymentReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([userId, status])
+  @@index([status, createdAt])
 }

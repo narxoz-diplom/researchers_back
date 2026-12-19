@@ -113,6 +113,15 @@ WEB_IMAGE_TAG="${NEW_WEB_TAG}" \
 RAG_IMAGE_TAG="${NEW_RAG_TAG}" \
   "${COMPOSE[@]}" pull api web migrate rag chromadb
 
+# Data Analysis Lab is optional: without its image the rest of the site deploys as usual.
+LAB_IMAGE="ghcr.io/${IMAGE_OWNER}/researchers-lab:${LAB_IMAGE_TAG:-latest}"
+docker pull "${LAB_IMAGE}" || echo "    WARN: ${LAB_IMAGE} could not be pulled" >&2
+if docker image inspect "${LAB_IMAGE}" >/dev/null 2>&1; then
+  export COMPOSE_PROFILES="${COMPOSE_PROFILES:+${COMPOSE_PROFILES},}lab"
+else
+  echo "    WARN: Data Analysis Lab will not be started" >&2
+fi
+
 echo "==> Running database migrations"
 recover_failed_prisma_migrations
 compose_migrate
