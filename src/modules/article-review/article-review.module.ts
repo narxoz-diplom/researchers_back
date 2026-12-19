@@ -9,5 +9,6 @@ import { GeminiReviewClient } from './gemini-review.client';
   imports: [AiSettingsModule, SubscriptionsModule],
   controllers: [ArticleReviewController],
   providers: [ArticleReviewService, GeminiReviewClient],
+  exports: [GeminiReviewClient],
 })
 export class ArticleReviewModule {}

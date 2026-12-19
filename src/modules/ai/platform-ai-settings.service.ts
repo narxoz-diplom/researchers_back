@@ -77,4 +77,46 @@ export class PlatformAiSettingsService {
 
     return this.crypto.decrypt(row.subscriberChatEncryptedKey);
   }
+
+  async getOpenAlexSettings(): Promise<AuthorAiSettingsView> {
+    const row = await this.prisma.platformAiSettings.findUnique({
+      where: { id: PLATFORM_ROW_ID },
+      select: { openAlexEncryptedKey: true, openAlexKeyHint: true },
+    });
+    return row?.openAlexEncryptedKey
+      ? { hasApiKey: true, keyHint: row.openAlexKeyHint ?? undefined }
+      : { hasApiKey: false };
+  }
+
+  async upsertOpenAlexKey(apiKey: string): Promise<AuthorAiSettingsView> {
+    const trimmed = apiKey.trim();
+    const data = {
+      openAlexEncryptedKey: this.crypto.encrypt(trimmed),
+      openAlexKeyHint: this.crypto.buildKeyHint(trimmed),
+    };
+    await this.prisma.platformAiSettings.upsert({
+      where: { id: PLATFORM_ROW_ID },
+      create: { id: PLATFORM_ROW_ID, ...data },
+      update: data,
+    });
+    return { hasApiKey: true, keyHint: data.openAlexKeyHint };
+  }
+
+  async deleteOpenAlexKey(): Promise<AuthorAiSettingsView> {
+    await this.prisma.platformAiSettings.updateMany({
+      where: { id: PLATFORM_ROW_ID },
+      data: { openAlexEncryptedKey: null, openAlexKeyHint: null },
+    });
+    return { hasApiKey: false };
+  }
+
+  async getDecryptedOpenAlexKey(): Promise<string | null> {
+    const row = await this.prisma.platformAiSettings.findUnique({
+      where: { id: PLATFORM_ROW_ID },
+      select: { openAlexEncryptedKey: true },
+    });
+    return row?.openAlexEncryptedKey
+      ? this.crypto.decrypt(row.openAlexEncryptedKey)
+      : null;
+  }
 }

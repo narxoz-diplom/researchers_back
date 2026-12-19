@@ -24,6 +24,7 @@ import { FeedbackModule } from './modules/feedback/feedback.module';
 import { ResearchRequestsModule } from './modules/research-requests/research-requests.module';
 import { AnalyticsModule } from './modules/analytics/analytics.module';
 import { ArticleReviewModule } from './modules/article-review/article-review.module';
+import { JournalFinderModule } from './modules/journal-finder/journal-finder.module';
 
 @Module({
   imports: [
@@ -49,6 +50,7 @@ import { ArticleReviewModule } from './modules/article-review/article-review.mod
     ResearchRequestsModule,
     AnalyticsModule,
     ArticleReviewModule,
+    JournalFinderModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: JwtAuthGuard },

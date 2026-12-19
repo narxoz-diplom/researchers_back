@@ -121,6 +121,9 @@ model User {
   researchRequests        ResearchRequest[]        @relation("ResearchRequestUser")
   courseViews             CourseView[]
   articleReviewUsage      ArticleReviewUsage[]
+  journalSearches         JournalSearch[]
+  journalSearchUsage      JournalSearchUsage[]
+  favoriteJournals        FavoriteJournal[]
 }
 
 /// Public offer filled in by an author at signup; reviewed by an admin.
@@ -157,6 +160,8 @@ model PlatformAiSettings {
   id                         String   @id @default("default")
   subscriberChatEncryptedKey String?
   subscriberChatKeyHint      String?
+  openAlexEncryptedKey       String?
+  openAlexKeyHint            String?
   createdAt                  DateTime @default(now())
   updatedAt                  DateTime @updatedAt
 }
@@ -556,4 +561,111 @@ model CourseView {
   @@index([createdAt])
   @@index([courseId, createdAt])
   @@index([viewerKey, courseId, createdAt])
+}
+
+/// Scopus Journal Finder: searches a user ran in a month (free plan has a limit).
+model JournalSearchUsage {
+  id          String   @id @default(cuid())
+  userId      String
+  periodStart DateTime
+  searchCount Int      @default(0)
+  updatedAt   DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, periodStart])
+}
+
+/// One search with everything it found; what a user sees of it depends on the plan.
+model JournalSearch {
+  id        String   @id @default(cuid())
+  userId    String
+  input     Json
+  results   Json
+  advice    Json?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+/// Cache of open journal data (OpenAlex and DOAJ, both CC0). `id` is the OpenAlex source id.
+model Journal {
+  id        String   @id
+  title     String
+  data      Json
+  fetchedAt DateTime
+
+  favorites FavoriteJournal[]
+}
+
+model FavoriteJournal {
+  id        String   @id @default(cuid())
+  userId    String
+  journalId String
+  createdAt DateTime @default(now())
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  journal Journal @relation(fields: [journalId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, journalId])
+}
+
+enum JournalDataKind {
+  SCOPUS
+  METRICS
+}
+
+/// A file an admin loaded: the official Scopus source list or a table of quartiles.
+model JournalDataImport {
+  id          String          @id @default(cuid())
+  kind        JournalDataKind
+  label       String
+  /// The date the data itself is valid for, not the upload date.
+  asOf        DateTime
+  isActive    Boolean         @default(false)
+  createdAt   DateTime        @default(now())
+  activatedAt DateTime?
+
+  scopusSources ScopusSource[]
+  metrics       JournalMetric[]
+
+  @@index([kind, isActive])
+}
+
+enum ScopusSourceStatus {
+  ACTIVE
+  INACTIVE
+  DISCONTINUED
+}
+
+model ScopusSource {
+  id       Int                @id @default(autoincrement())
+  importId String
+  sourceId String
+  title    String
+  issn     String?
+  eissn    String?
+  status   ScopusSourceStatus
+  coverage String             @default("")
+
+  import JournalDataImport @relation(fields: [importId], references: [id], onDelete: Cascade)
+
+  @@unique([importId, sourceId])
+  @@index([importId, issn])
+  @@index([importId, eissn])
+}
+
+model JournalMetric {
+  id        Int     @id @default(autoincrement())
+  importId  String
+  issn      String
+  quartile  String?
+  citeScore Float?
+  sjr       Float?
+
+  import JournalDataImport @relation(fields: [importId], references: [id], onDelete: Cascade)
+
+  @@unique([importId, issn])
 }

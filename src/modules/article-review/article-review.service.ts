@@ -5,6 +5,8 @@ import {
 } from '@nestjs/common';
 import { SubscriptionPlan } from '@prisma/client';
 import { ErrorCode } from '../../common/errors/error-codes';
+import { asList, asRecord, asText, oneOf } from '../../common/utils/json-shape';
+import { startOfUtcMonth } from '../../common/utils/period';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PlatformAiSettingsService } from '../ai/platform-ai-settings.service';
 import { SubscriptionsService } from '../subscriptions/subscriptions.service';
@@ -197,27 +199,6 @@ export function toReview(data: unknown, manuscript: string): Review {
   };
 }
 
-function asRecord(value: unknown): Record<string, unknown> {
-  return value !== null && typeof value === 'object'
-    ? (value as Record<string, unknown>)
-    : {};
-}
-
-function asList(value: unknown): unknown[] {
-  return Array.isArray(value) ? value : [];
-}
-
-function asText(value: unknown): string {
-  return typeof value === 'string' ? value.trim() : '';
-}
-
-function oneOf<T extends string>(
-  options: readonly T[],
-  value: unknown,
-): T | undefined {
-  return options.find((option) => option === value);
-}
-
 /** Line breaks, quote marks and dashes differ between a file and an answer about it. */
 function normalize(text: string): string {
   return text
@@ -227,8 +208,4 @@ function normalize(text: string): string {
     .replace(/[\u2010-\u2015]/g, '-')
     .replace(/\s+/g, ' ')
     .trim();
-}
-
-function startOfUtcMonth(date: Date): Date {
-  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1));
 }

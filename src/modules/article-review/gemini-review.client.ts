@@ -26,6 +26,7 @@ export interface GeminiJsonRequest {
   systemInstruction: string;
   prompt: string;
   schema: object;
+  timeoutMs?: number;
 }
 
 /** Asks Gemini for one JSON answer. Never logs the prompt: it holds an unpublished article. */
@@ -60,7 +61,9 @@ export class GeminiReviewClient {
             },
           },
         }),
-        signal: AbortSignal.timeout(ARTICLE_REVIEW_TIMEOUT_MS),
+        signal: AbortSignal.timeout(
+          request.timeoutMs ?? ARTICLE_REVIEW_TIMEOUT_MS,
+        ),
       });
 
       if (!response.ok) {
@@ -92,7 +95,7 @@ export class GeminiReviewClient {
           : error instanceof Error
             ? error.message
             : 'unknown error';
-      this.logger.warn(`Article review via ${model} failed: ${reason}`);
+      this.logger.warn(`Gemini answer via ${model} failed: ${reason}`);
       throw new ServiceUnavailableException(
         ErrorCode.ARTICLE_REVIEW_UNAVAILABLE,
       );
