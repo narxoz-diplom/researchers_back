@@ -126,6 +126,22 @@ def test_nothing_is_left(server):
     [t.join() for t in threads]
     owned = subprocess.run(['find', str(server), '/dev/shm', '-mindepth', '1', '-uid', '+20000', '-not', '-name', '2000?'], capture_output=True, text=True).stdout
     assert owned == ''
-    users = [os.stat(f'/proc/{p}').st_uid for p in os.listdir('/proc') if p.isdigit() and os.path.exists(f'/proc/{p}')]
-    assert not [u for u in users if u > 20000]
+    assert nobody_left()
     assert python('1 + 1')['ok']
+
+
+def nobody_left():
+    import server as code
+
+    return not code.running(20001) and not code.running(20002)
+
+
+@linux
+def test_a_job_that_fights_back():
+    for code in (
+        'import os\nif os.fork() == 0:\n while True:\n  try: os.kill(-1, 9)\n  except OSError: pass\n',
+        'import os\nwhile True:\n try: os.fork()\n except OSError: pass\n',
+    ):
+        assert not python(code, 10)['ok']
+        assert nobody_left()
+        assert python('1 + 1')['result']['output'] == '2\n'

@@ -4,10 +4,12 @@ import json
 import os
 import queue
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -36,11 +38,7 @@ def environment(folder):
 
 
 SWEEP = """
-import os, shutil, signal, sys, time
-for _ in range(50):
-    try: os.kill(-1, signal.SIGKILL)
-    except ProcessLookupError: break
-    time.sleep(0.02)
+import os, shutil, sys
 os.chmod(sys.argv[1], 0o700)
 for top in (sys.argv[1], '/dev/shm'):
     for entry in os.scandir(top):
@@ -56,12 +54,48 @@ for top in (sys.argv[1], '/dev/shm'):
 """
 
 
-def sweep(user):
-    """Ends everything the job left running and removes its files, acting as the job's own user."""
+def act_as(user, code, *arguments):
     subprocess.run(
-        [sys.executable, '-I', '-c', SWEEP, f'{FOLDER}/{user}'], cwd='/', user=user, group=user, extra_groups=[],
+        [sys.executable, '-I', '-c', code, *arguments], cwd='/', user=user, group=user, extra_groups=[],
         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60, check=False,
     )
+
+
+def running(user):
+    found = []
+    for pid in filter(str.isdigit, os.listdir('/proc')):
+        try:
+            with open(f'/proc/{pid}/status', encoding='utf-8', errors='replace') as file:
+                facts = dict(line.split(':', 1) for line in file if ':' in line)
+        except OSError:
+            continue  # it has just ended
+        if str(user) in facts.get('Uid', '').split() and facts['State'].split()[0] not in 'ZX':
+            found.append(int(pid))
+    return found
+
+
+def end(user):
+    """Ends every process of the job. Done as root, which the job's own processes cannot stop."""
+    for attempt in range(100):
+        left = running(user)
+        if not left:
+            return
+        for pid in left:
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        if attempt > 2:  # they multiply faster than they are found: this call takes all of them at once
+            act_as(user, 'import os; os.kill(-1, 9)')
+        time.sleep(0.01)
+    print('a job could not be ended, restarting', flush=True)
+    os._exit(1)
+
+
+def sweep(user):
+    """Nothing of the job may stay for the next one. Its files are removed with its own rights, not root's."""
+    end(user)
+    act_as(user, SWEEP, f'{FOLDER}/{user}')
 
 
 def run(body, seconds, wait):
@@ -80,18 +114,24 @@ def run(body, seconds, wait):
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, **options,
         )
         # A process the job started may keep the pipe open, so all of them are ended.
-        late = threading.Timer(seconds, sweep if APART else process.kill, [user] if APART else [])
+        expired = threading.Event()
+
+        def stop():
+            expired.set()
+            end(user) if APART else process.kill()
+
+        late = threading.Timer(seconds, stop)
         late.start()
         told = []
         reader = threading.Thread(target=lambda: told.append(process.stderr.read(4000)), daemon=True)
         reader.start()
         threading.Thread(target=feed, args=(process, body), daemon=True).start()
         answer = process.stdout.read(MAX_ANSWER + 1)
-        expired = late.finished.is_set()
+        late.cancel()
         process.kill()
         process.wait()
-        late.cancel()
-        if expired:
+        late.join()  # the next job gets this user, so nothing may still be ending its processes
+        if expired.is_set():
             return 200, {'ok': False, 'code': 'timeout'}
         if len(answer) > MAX_ANSWER:
             return 200, {'ok': False, 'code': 'large'}
