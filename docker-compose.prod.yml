@@ -128,12 +128,14 @@ services:
     security_opt:
       - no-new-privileges:true
     pids_limit: 200
-    mem_limit: ${LAB_MEMORY:-1536m}
-    memswap_limit: ${LAB_MEMORY:-1536m}
+    # The VPS has 2 GB for everything, so the lab gets less than half and each job less than that.
+    mem_limit: ${LAB_MEMORY:-900m}
+    memswap_limit: ${LAB_MEMORY:-900m}
     cpu_shares: 512
     oom_score_adj: 1000
     environment:
       LAB_JOBS: ${LAB_JOBS:-2}
+      LAB_JOB_MEMORY_MB: ${LAB_JOB_MEMORY_MB:-700}
     networks:
       - lab
 

@@ -20,7 +20,8 @@ import sandbox  # noqa: E402
 PORT = int(os.environ.get('LAB_PORT', 8000))
 JOBS = int(os.environ.get('LAB_JOBS', 2))
 MEMORY = int(os.environ.get('LAB_JOB_MEMORY_MB', 1000))
-FOLDER = os.environ.get('LAB_FOLDER', tempfile.gettempdir())
+# Not tempfile.gettempdir() when LAB_FOLDER is set: the container's disk is read-only and has no such folder.
+FOLDER = os.environ.get('LAB_FOLDER') or tempfile.gettempdir()
 MAX_REQUEST, MAX_ANSWER, MAX_SECONDS = 80 << 20, 60 << 20, 300
 APART = os.name == 'posix' and os.geteuid() == 0  # only a developer's computer runs without it
 PASS = ('LAB_RSCRIPT', 'LAB_OPEN', 'SYSTEMROOT', 'PYTHONUTF8') if not APART else ()

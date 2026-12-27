@@ -78,6 +78,20 @@ def test_a_job_that_never_ends():
     assert python('1 + 1')['result']['output'] == '2\n'
 
 
+def test_starts_on_a_read_only_disk():
+    # In the container only LAB_FOLDER is writable, so nothing may look for a temporary folder at start.
+    code = (
+        'import sys, tempfile\n'
+        'def nowhere(*_args): raise SystemExit("looked for a temporary folder")\n'
+        'tempfile.gettempdir = tempfile.mkdtemp = nowhere\n'
+        f'sys.path.insert(0, {os.path.join(HERE, "..")!r})\n'
+        'import server\n'
+        'print(server.FOLDER)'
+    )
+    out = subprocess.run([sys.executable, '-I', '-c', code], env={**os.environ, 'LAB_FOLDER': '/jobs'}, capture_output=True, text=True)
+    assert out.returncode == 0 and out.stdout.strip() == '/jobs', out.stderr
+
+
 linux = pytest.mark.skipif(not LINUX, reason='the sandbox is the Linux kernel’s')
 
 
