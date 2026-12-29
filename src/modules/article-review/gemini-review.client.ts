@@ -18,6 +18,8 @@ const RETRY_STATUSES = new Set([404, 408, 429, 500, 502, 503, 504]);
 const MIN_ATTEMPT_MS = 4_000;
 /** The share of the time the first model gets while another one can still follow. */
 const FIRST_SHARE = 0.6;
+/** A busy first model should not keep a person waiting long before the next one is asked. */
+const FIRST_MAX_MS = 15_000;
 
 class GeminiStatusError extends Error {
   constructor(
@@ -67,7 +69,9 @@ export class GeminiReviewClient {
         const answer = await this.ask(
           model,
           request,
-          canFollow ? Math.round(left * FIRST_SHARE) : left,
+          canFollow
+            ? Math.min(Math.round(left * FIRST_SHARE), FIRST_MAX_MS)
+            : left,
         );
         if (index > 0) {
           this.logger.log(

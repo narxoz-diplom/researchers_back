@@ -61,7 +61,10 @@ describe('GeminiReviewClient', () => {
     await expect(clientWith().generateJson(request)).resolves.toMatchObject({
       data: { ok: 2 },
     });
-    expect(modelsAsked()).toEqual(['gemini-3.8-flash', 'gemini-helium']);
+    expect(modelsAsked()).toEqual([
+      'gemini-3.8-flash',
+      'gemini-3.5-flash-lite',
+    ]);
   });
 
   it('asks the second model when the first one is too slow', async () => {
@@ -84,6 +87,17 @@ describe('GeminiReviewClient', () => {
     expect(second).toBeGreaterThan(7_000);
   });
 
+  it('gives the first model at most 15 s of a long wait', async () => {
+    const timeouts = jest.spyOn(AbortSignal, 'timeout');
+    fetchMock
+      .mockResolvedValueOnce(failure(503, 'Busy.'))
+      .mockResolvedValueOnce(answer({ ok: 4 }));
+    await clientWith().generateJson({ ...request, timeoutMs: 55_000 });
+    const [first, second] = timeouts.mock.calls.map(([ms]) => ms);
+    expect(first).toBe(15_000);
+    expect(second).toBeGreaterThan(50_000);
+  });
+
   it('does not try another model with a key Google refuses', async () => {
     fetchMock.mockResolvedValue(failure(400, 'API key not valid.'));
     await expect(clientWith().generateJson(request)).rejects.toBeInstanceOf(
@@ -104,10 +118,10 @@ describe('GeminiReviewClient', () => {
     fetchMock.mockResolvedValue(failure(503, 'Busy.'));
     await expect(
       clientWith({
-        ARTICLE_REVIEW_MODEL: 'gemini-helium',
-        ARTICLE_REVIEW_FALLBACK_MODEL: ' gemini-helium ',
+        ARTICLE_REVIEW_MODEL: 'gemini-3.5-flash-lite',
+        ARTICLE_REVIEW_FALLBACK_MODEL: ' gemini-3.5-flash-lite ',
       }).generateJson(request),
     ).rejects.toBeInstanceOf(ServiceUnavailableException);
-    expect(modelsAsked()).toEqual(['gemini-helium']);
+    expect(modelsAsked()).toEqual(['gemini-3.5-flash-lite']);
   });
 });
