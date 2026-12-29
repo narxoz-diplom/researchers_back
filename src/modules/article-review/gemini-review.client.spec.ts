@@ -22,6 +22,9 @@ const answer = (data: unknown) =>
 const failure = (status: number, message: string) =>
   new Response(JSON.stringify({ error: { message } }), { status });
 
+const busy = () =>
+  failure(503, 'This model is currently experiencing high demand.');
+
 function clientWith(env: Record<string, string> = {}) {
   const config = { get: (key: string) => env[key] } as unknown as ConfigService;
   return new GeminiReviewClient(config);
@@ -29,11 +32,20 @@ function clientWith(env: Record<string, string> = {}) {
 
 describe('GeminiReviewClient', () => {
   let fetchMock: jest.SpyInstance;
+  let pauses: jest.SpyInstance;
 
   beforeEach(() => {
     jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
     jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
     fetchMock = jest.spyOn(global, 'fetch');
+    pauses = jest
+      .spyOn(
+        GeminiReviewClient.prototype as unknown as {
+          pause: () => Promise<void>;
+        },
+        'pause',
+      )
+      .mockResolvedValue(undefined);
   });
 
   afterEach(() => jest.restoreAllMocks());
@@ -52,11 +64,9 @@ describe('GeminiReviewClient', () => {
     expect(modelsAsked()).toEqual(['gemini-3.8-flash']);
   });
 
-  it('asks the second model when the first one is busy', async () => {
+  it('asks the next model when the first one is busy', async () => {
     fetchMock
-      .mockResolvedValueOnce(
-        failure(503, 'This model is currently experiencing high demand.'),
-      )
+      .mockResolvedValueOnce(busy())
       .mockResolvedValueOnce(answer({ ok: 2 }));
     await expect(clientWith().generateJson(request)).resolves.toMatchObject({
       data: { ok: 2 },
@@ -67,7 +77,51 @@ describe('GeminiReviewClient', () => {
     ]);
   });
 
-  it('asks the second model when the first one is too slow', async () => {
+  it('asks the third model when the first two are busy', async () => {
+    fetchMock
+      .mockResolvedValueOnce(busy())
+      .mockResolvedValueOnce(busy())
+      .mockResolvedValueOnce(answer({ ok: 3 }));
+    await expect(clientWith().generateJson(request)).resolves.toMatchObject({
+      data: { ok: 3 },
+    });
+    expect(modelsAsked()).toEqual([
+      'gemini-3.8-flash',
+      'gemini-3.5-flash-lite',
+      'gemini-3.6-flash',
+    ]);
+    expect(pauses).not.toHaveBeenCalled();
+  });
+
+  it('asks all of them once more after a pause when all are busy', async () => {
+    fetchMock
+      .mockResolvedValueOnce(busy())
+      .mockResolvedValueOnce(busy())
+      .mockResolvedValueOnce(busy())
+      .mockResolvedValueOnce(busy())
+      .mockResolvedValueOnce(answer({ ok: 4 }));
+    await expect(clientWith().generateJson(request)).resolves.toMatchObject({
+      data: { ok: 4 },
+    });
+    expect(modelsAsked()).toEqual([
+      'gemini-3.8-flash',
+      'gemini-3.5-flash-lite',
+      'gemini-3.6-flash',
+      'gemini-3.8-flash',
+      'gemini-3.5-flash-lite',
+    ]);
+    expect(pauses).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives up after two rounds of busy models', async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(busy()));
+    await expect(clientWith().generateJson(request)).rejects.toBeInstanceOf(
+      ServiceUnavailableException,
+    );
+    expect(modelsAsked()).toHaveLength(6);
+  });
+
+  it('leaves time for the next model when one is too slow', async () => {
     const timeouts = jest.spyOn(AbortSignal, 'timeout');
     fetchMock
       .mockRejectedValueOnce(
@@ -76,26 +130,36 @@ describe('GeminiReviewClient', () => {
           'TimeoutError',
         ),
       )
-      .mockResolvedValueOnce(answer({ ok: 3 }));
+      .mockResolvedValueOnce(answer({ ok: 5 }));
     await expect(clientWith().generateJson(request)).resolves.toMatchObject({
-      data: { ok: 3 },
+      data: { ok: 5 },
     });
-    // The first model may not take the whole time: the second one needs some too.
     const [first, second] = timeouts.mock.calls.map(([ms]) => ms);
     expect(first).toBeGreaterThan(11_000);
     expect(first).toBeLessThanOrEqual(12_000);
-    expect(second).toBeGreaterThan(7_000);
+    expect(second).toBeGreaterThanOrEqual(4_000);
   });
 
-  it('gives the first model at most 15 s of a long wait', async () => {
+  it('gives one model at most 15 s of a long wait', async () => {
     const timeouts = jest.spyOn(AbortSignal, 'timeout');
     fetchMock
-      .mockResolvedValueOnce(failure(503, 'Busy.'))
-      .mockResolvedValueOnce(answer({ ok: 4 }));
+      .mockResolvedValueOnce(busy())
+      .mockResolvedValueOnce(answer({ ok: 6 }));
     await clientWith().generateJson({ ...request, timeoutMs: 55_000 });
-    const [first, second] = timeouts.mock.calls.map(([ms]) => ms);
-    expect(first).toBe(15_000);
-    expect(second).toBeGreaterThan(50_000);
+    expect(timeouts.mock.calls.map(([ms]) => ms)).toEqual([15_000, 15_000]);
+  });
+
+  it('stops when no time is left for another attempt', async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(busy()));
+    const now = jest.spyOn(Date, 'now').mockReturnValue(1_000_000);
+    fetchMock.mockImplementationOnce(() => {
+      now.mockReturnValue(1_000_000 + 17_000);
+      return Promise.resolve(busy());
+    });
+    await expect(clientWith().generateJson(request)).rejects.toBeInstanceOf(
+      ServiceUnavailableException,
+    );
+    expect(modelsAsked()).toEqual(['gemini-3.8-flash']);
   });
 
   it('does not try another model with a key Google refuses', async () => {
@@ -106,22 +170,20 @@ describe('GeminiReviewClient', () => {
     expect(modelsAsked()).toEqual(['gemini-3.8-flash']);
   });
 
-  it('gives up when both models fail', async () => {
-    fetchMock.mockResolvedValue(failure(503, 'Busy.'));
-    await expect(clientWith().generateJson(request)).rejects.toBeInstanceOf(
-      ServiceUnavailableException,
-    );
-    expect(modelsAsked()).toHaveLength(2);
-  });
-
-  it('takes both models from the environment and asks one when they match', async () => {
-    fetchMock.mockResolvedValue(failure(503, 'Busy.'));
+  it('takes the models from the environment without repeats', async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(busy()));
     await expect(
       clientWith({
         ARTICLE_REVIEW_MODEL: 'gemini-3.5-flash-lite',
-        ARTICLE_REVIEW_FALLBACK_MODEL: ' gemini-3.5-flash-lite ',
+        ARTICLE_REVIEW_FALLBACK_MODELS:
+          ' gemini-3.5-flash-lite , gemini-3.6-flash,',
       }).generateJson(request),
     ).rejects.toBeInstanceOf(ServiceUnavailableException);
-    expect(modelsAsked()).toEqual(['gemini-3.5-flash-lite']);
+    expect(modelsAsked()).toEqual([
+      'gemini-3.5-flash-lite',
+      'gemini-3.6-flash',
+      'gemini-3.5-flash-lite',
+      'gemini-3.6-flash',
+    ]);
   });
 });

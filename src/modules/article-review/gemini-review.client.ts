@@ -7,7 +7,7 @@ import { ConfigService } from '@nestjs/config';
 import { ErrorCode } from '../../common/errors/error-codes';
 import {
   ARTICLE_REVIEW_DEFAULT_MODEL,
-  ARTICLE_REVIEW_FALLBACK_MODEL,
+  ARTICLE_REVIEW_FALLBACK_MODELS,
   ARTICLE_REVIEW_TIMEOUT_MS,
 } from './article-review.constants';
 
@@ -16,10 +16,13 @@ const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/models';
 const RETRY_STATUSES = new Set([404, 408, 429, 500, 502, 503, 504]);
 /** Less time than this is not enough for another model to answer. */
 const MIN_ATTEMPT_MS = 4_000;
-/** The share of the time the first model gets while another one can still follow. */
-const FIRST_SHARE = 0.6;
-/** A busy first model should not keep a person waiting long before the next one is asked. */
-const FIRST_MAX_MS = 15_000;
+/** The share of the time left that one model gets while another attempt can still follow. */
+const ATTEMPT_SHARE = 0.6;
+/** A busy model should not keep a person waiting long before the next one is asked. */
+const ATTEMPT_MAX_MS = 15_000;
+/** Busy answers come within seconds, so the models are asked once more if time allows. */
+const ROUNDS = 2;
+const ROUND_PAUSE_MS = 1_000;
 
 class GeminiStatusError extends Error {
   constructor(
@@ -58,24 +61,31 @@ export class GeminiReviewClient {
     request: GeminiJsonRequest,
   ): Promise<{ data: unknown; tokens: number }> {
     const models = this.models();
+    const attempts = Array.from({ length: ROUNDS }, () => models).flat();
     const deadline =
       Date.now() + (request.timeoutMs ?? ARTICLE_REVIEW_TIMEOUT_MS);
 
-    for (const [index, model] of models.entries()) {
+    for (const [index, model] of attempts.entries()) {
+      if (index > 0 && index % models.length === 0) {
+        // Every model was busy a moment ago: after a short pause one is often free.
+        if (deadline - Date.now() < ROUND_PAUSE_MS + MIN_ATTEMPT_MS) break;
+        await this.pause(ROUND_PAUSE_MS);
+      }
       const left = deadline - Date.now();
       if (index > 0 && left < MIN_ATTEMPT_MS) break;
-      const canFollow = index < models.length - 1 && left >= 2 * MIN_ATTEMPT_MS;
+      const canFollow =
+        index < attempts.length - 1 && left >= 2 * MIN_ATTEMPT_MS;
       try {
         const answer = await this.ask(
           model,
           request,
           canFollow
-            ? Math.min(Math.round(left * FIRST_SHARE), FIRST_MAX_MS)
+            ? Math.min(Math.round(left * ATTEMPT_SHARE), ATTEMPT_MAX_MS)
             : left,
         );
         if (index > 0) {
           this.logger.log(
-            `Gemini answered via ${model} instead of ${models[0]}`,
+            `Gemini answered via ${model} on attempt ${index + 1} of ${attempts.length}`,
           );
         }
         return answer;
@@ -95,15 +105,27 @@ export class GeminiReviewClient {
     throw new ServiceUnavailableException(ErrorCode.ARTICLE_REVIEW_UNAVAILABLE);
   }
 
-  /** The first model, then the one asked when it fails. */
+  /** The first model, then the ones asked in turn when it fails. */
   private models(): string[] {
     const first =
       this.config.get<string>('ARTICLE_REVIEW_MODEL')?.trim() ||
       ARTICLE_REVIEW_DEFAULT_MODEL;
-    const fallback =
-      this.config.get<string>('ARTICLE_REVIEW_FALLBACK_MODEL')?.trim() ||
-      ARTICLE_REVIEW_FALLBACK_MODEL;
-    return fallback === first ? [first] : [first, fallback];
+    const listed = (
+      this.config.get<string>('ARTICLE_REVIEW_FALLBACK_MODELS') ?? ''
+    )
+      .split(',')
+      .map((model) => model.trim())
+      .filter(Boolean);
+    return [
+      ...new Set([
+        first,
+        ...(listed.length > 0 ? listed : ARTICLE_REVIEW_FALLBACK_MODELS),
+      ]),
+    ];
+  }
+
+  private pause(ms: number): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, ms));
   }
 
   private async ask(
