@@ -35,6 +35,6 @@ jobs:
             note "api to lab" "$(docker exec researchers-api node -e "fetch('http://lab:8000/health',{signal:AbortSignal.timeout(5000)}).then(r=>console.log('status',r.status)).catch(e=>console.log('error',e.message,e.cause&&(e.cause.code||e.cause.message)))" 2>&1)"
             note "api env" "$(docker exec researchers-api sh -c 'echo LAB_URL=$LAB_URL LAB_FILES_DIR=$LAB_FILES_DIR' 2>&1)"
             note "api lab log" "$(docker logs --since 168h researchers-api 2>&1 | grep -iE 'LabClient|calculation server|DataLab' | tail -15)"
-            note "gemini failures" "$(docker logs --since 24h researchers-api 2>&1 | grep -E 'Gemini answer(ed)? via' | tail -20 | sed -E 's/AIza[0-9A-Za-z_-]{20,}/[key]/g; s/[0-9]{6,}/[n]/g')"
+            note "gemini failures" "$(docker logs --since 24h researchers-api 2>&1 | grep -E 'Gemini answer(ed)? via' | tail -30 | sed -E 's/AIza[0-9A-Za-z_-]{20,}/[key]/g; s/[0-9]{6,}/[n]/g')"
             note "memory and disk" "$(free -m 2>&1; df -h / 2>&1 | tail -1; nproc)"
             note "lab images" "$(docker images --format '{{.Repository}}:{{.Tag}} {{.CreatedSince}} {{.Size}}' | grep -i lab 2>&1)"
