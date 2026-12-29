@@ -7,6 +7,11 @@ export const ARTICLE_REVIEW_MAX_CHARS = 120_000;
 export const ARTICLE_REVIEW_MIN_CHARS = 1_500;
 
 export const ARTICLE_REVIEW_DEFAULT_MODEL = 'gemini-3.8-flash';
+/**
+ * Asked when the first model is busy, slow or gone. Since December 2026 Google sends
+ * old gemini-2.5-pro calls to gemini-3.8-flash, which then often answers 503.
+ */
+export const ARTICLE_REVIEW_FALLBACK_MODEL = 'gemini-helium';
 
 /** Nginx closes the request at 60 s, so the answer has to come before that. */
 export const ARTICLE_REVIEW_TIMEOUT_MS = 55_000;

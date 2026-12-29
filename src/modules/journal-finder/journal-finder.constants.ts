@@ -6,7 +6,8 @@ export const MAX_WARNINGS = 5;
 export const MAX_HISTORY = 50;
 
 /** nginx cuts a request at 60 s, so the steps together have to stay below it. */
-export const DESCRIBE_TIMEOUT_MS = 12_000;
+/** Long enough for a second model when the first one is busy (gemini-review.client.ts). */
+export const DESCRIBE_TIMEOUT_MS = 20_000;
 export const RATE_TIMEOUT_MS = 25_000;
 export const ADVICE_TIMEOUT_MS = 50_000;
 export const OPEN_DATA_TIMEOUT_MS = 8_000;

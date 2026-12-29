@@ -7,10 +7,26 @@ import { ConfigService } from '@nestjs/config';
 import { ErrorCode } from '../../common/errors/error-codes';
 import {
   ARTICLE_REVIEW_DEFAULT_MODEL,
+  ARTICLE_REVIEW_FALLBACK_MODEL,
   ARTICLE_REVIEW_TIMEOUT_MS,
 } from './article-review.constants';
 
 const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/models';
+/** Answers worth asking another model about: busy, slow, gone or broken for a while. */
+const RETRY_STATUSES = new Set([404, 408, 429, 500, 502, 503, 504]);
+/** Less time than this is not enough for another model to answer. */
+const MIN_ATTEMPT_MS = 4_000;
+/** The share of the time the first model gets while another one can still follow. */
+const FIRST_SHARE = 0.6;
+
+class GeminiStatusError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(`status=${status} ${message}`);
+  }
+}
 
 interface GeminiResponse {
   candidates?: {
@@ -39,68 +55,106 @@ export class GeminiReviewClient {
   async generateJson(
     request: GeminiJsonRequest,
   ): Promise<{ data: unknown; tokens: number }> {
-    const model =
+    const models = this.models();
+    const deadline =
+      Date.now() + (request.timeoutMs ?? ARTICLE_REVIEW_TIMEOUT_MS);
+
+    for (const [index, model] of models.entries()) {
+      const left = deadline - Date.now();
+      if (index > 0 && left < MIN_ATTEMPT_MS) break;
+      const canFollow = index < models.length - 1 && left >= 2 * MIN_ATTEMPT_MS;
+      try {
+        const answer = await this.ask(
+          model,
+          request,
+          canFollow ? Math.round(left * FIRST_SHARE) : left,
+        );
+        if (index > 0) {
+          this.logger.log(
+            `Gemini answered via ${model} instead of ${models[0]}`,
+          );
+        }
+        return answer;
+      } catch (error) {
+        this.logger.warn(
+          `Gemini answer via ${model} failed: ${reasonOf(error)}`,
+        );
+        // A wrong key or request fails the same way with every model.
+        if (
+          error instanceof GeminiStatusError &&
+          !RETRY_STATUSES.has(error.status)
+        ) {
+          break;
+        }
+      }
+    }
+    throw new ServiceUnavailableException(ErrorCode.ARTICLE_REVIEW_UNAVAILABLE);
+  }
+
+  /** The first model, then the one asked when it fails. */
+  private models(): string[] {
+    const first =
       this.config.get<string>('ARTICLE_REVIEW_MODEL')?.trim() ||
       ARTICLE_REVIEW_DEFAULT_MODEL;
+    const fallback =
+      this.config.get<string>('ARTICLE_REVIEW_FALLBACK_MODEL')?.trim() ||
+      ARTICLE_REVIEW_FALLBACK_MODEL;
+    return fallback === first ? [first] : [first, fallback];
+  }
 
-    try {
-      const response = await fetch(`${GEMINI_URL}/${model}:generateContent`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': request.apiKey,
-        },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: request.systemInstruction }] },
-          contents: [{ role: 'user', parts: [{ text: request.prompt }] }],
-          generationConfig: {
-            maxOutputTokens: 16_384,
-            thinkingConfig: { thinkingLevel: 'low' },
-            responseFormat: {
-              text: { mimeType: 'APPLICATION_JSON', schema: request.schema },
-            },
+  private async ask(
+    model: string,
+    request: GeminiJsonRequest,
+    timeoutMs: number,
+  ): Promise<{ data: unknown; tokens: number }> {
+    const response = await fetch(`${GEMINI_URL}/${model}:generateContent`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': request.apiKey,
+      },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: request.systemInstruction }] },
+        contents: [{ role: 'user', parts: [{ text: request.prompt }] }],
+        generationConfig: {
+          maxOutputTokens: 16_384,
+          thinkingConfig: { thinkingLevel: 'low' },
+          responseFormat: {
+            text: { mimeType: 'APPLICATION_JSON', schema: request.schema },
           },
-        }),
-        signal: AbortSignal.timeout(
-          request.timeoutMs ?? ARTICLE_REVIEW_TIMEOUT_MS,
-        ),
-      });
+        },
+      }),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
 
-      if (!response.ok) {
-        const body = await response.text().catch(() => '');
-        throw new Error(`status=${response.status} ${errorMessage(body)}`);
-      }
+    if (!response.ok) {
+      const body = await response.text().catch(() => '');
+      throw new GeminiStatusError(response.status, errorMessage(body));
+    }
 
-      const payload = (await response.json()) as GeminiResponse;
-      const candidate = payload.candidates?.[0];
-      const text = (candidate?.content?.parts ?? [])
-        .filter((part) => !part.thought)
-        .map((part) => part.text ?? '')
-        .join('');
-      if (!text) {
-        throw new Error(
-          `empty answer, reason=${candidate?.finishReason ?? payload.promptFeedback?.blockReason ?? 'unknown'}`,
-        );
-      }
-
-      return {
-        data: JSON.parse(text) as unknown,
-        tokens: payload.usageMetadata?.totalTokenCount ?? 0,
-      };
-    } catch (error) {
-      // A JSON.parse message can quote the answer, so only its kind is logged.
-      const reason =
-        error instanceof SyntaxError
-          ? 'answer is not valid JSON'
-          : error instanceof Error
-            ? error.message
-            : 'unknown error';
-      this.logger.warn(`Gemini answer via ${model} failed: ${reason}`);
-      throw new ServiceUnavailableException(
-        ErrorCode.ARTICLE_REVIEW_UNAVAILABLE,
+    const payload = (await response.json()) as GeminiResponse;
+    const candidate = payload.candidates?.[0];
+    const text = (candidate?.content?.parts ?? [])
+      .filter((part) => !part.thought)
+      .map((part) => part.text ?? '')
+      .join('');
+    if (!text) {
+      throw new Error(
+        `empty answer, reason=${candidate?.finishReason ?? payload.promptFeedback?.blockReason ?? 'unknown'}`,
       );
     }
+
+    return {
+      data: JSON.parse(text) as unknown,
+      tokens: payload.usageMetadata?.totalTokenCount ?? 0,
+    };
   }
+}
+
+/** A JSON.parse message can quote the answer, so only its kind is logged. */
+function reasonOf(error: unknown): string {
+  if (error instanceof SyntaxError) return 'answer is not valid JSON';
+  return error instanceof Error ? error.message : 'unknown error';
 }
 
 function errorMessage(body: string): string {
