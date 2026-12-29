@@ -1,0 +1,96 @@
+# Read-only look at how Google answers the platform Gemini key from the VPS. Changes nothing.
+# The key is read inside the API container and goes only to Google. The repository is public,
+# so only model names, HTTP statuses, times and Google's error text are printed, with the key
+# and long numbers masked.
+name: Gemini check
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [.github/workflows/gemini-check.yml]
+
+jobs:
+  check:
+    name: Gemini answers from the VPS
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    environment:
+      name: production
+    steps:
+      - name: Ask Gemini from the API container
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: 22
+          command_timeout: 5m
+          script: |
+            note() { printf '::notice title=%s::%s\n' "$1" "$(printf '%s' "$2" | head -c 3000 | sed ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g')"; }
+            note "dns" "$(getent ahosts generativelanguage.googleapis.com 2>&1 | awk '{print $1}' | sort -u | head -6)"
+            # The script is plain code: the key is read only inside the container.
+            cat > /tmp/gemini-check.js <<'JS'
+            const { PrismaClient } = require('@prisma/client');
+            const { createDecipheriv } = require('crypto');
+            (async () => {
+              const prisma = new PrismaClient();
+              const row = await prisma.platformAiSettings.findFirst({ select: { subscriberChatEncryptedKey: true } });
+              await prisma.$disconnect();
+              if (!row || !row.subscriberChatEncryptedKey) return console.log('no key saved');
+              const secret = Buffer.from(String(process.env.AI_ENCRYPTION_KEY || '').trim(), 'base64');
+              const data = Buffer.from(row.subscriberChatEncryptedKey, 'base64');
+              const decipher = createDecipheriv('aes-256-gcm', secret, data.subarray(0, 12));
+              decipher.setAuthTag(data.subarray(12, 28));
+              const key = Buffer.concat([decipher.update(data.subarray(28)), decipher.final()]).toString('utf8');
+              const clean = (text) => String(text).split(key).join('[key]')
+                .replace(/AIza[0-9A-Za-z_-]{20,}/g, '[key]').replace(/[0-9]{6,}/g, '[n]').slice(0, 220);
+              const base = 'https://generativelanguage.googleapis.com/v1beta/models';
+              const headers = { 'Content-Type': 'application/json', 'x-goog-api-key': key };
+
+              const started = Date.now();
+              try {
+                const list = await fetch(base + '?pageSize=200', { headers, signal: AbortSignal.timeout(20000) });
+                const body = await list.json().catch(() => ({}));
+                const names = (body.models || []).map((m) => m.name.replace('models/', ''))
+                  .filter((n) => /flash|helium/.test(n) && !/tts|live|image|audio/.test(n));
+                console.log(`list status=${list.status} ${Date.now() - started}ms ${clean(body.error ? body.error.message : names.join(' '))}`);
+              } catch (error) {
+                console.log(`list error ${Date.now() - started}ms ${clean(error.name + ': ' + error.message)} ${clean((error.cause && error.cause.code) || '')}`);
+              }
+
+              const schema = { type: 'object', properties: { answer: { type: 'string' } }, required: ['answer'] };
+              const json = { thinkingConfig: { thinkingLevel: 'low' }, responseFormat: { text: { mimeType: 'APPLICATION_JSON', schema } } };
+              const ask = async (model, label, config) => {
+                const start = Date.now();
+                try {
+                  const response = await fetch(`${base}/${model}:generateContent`, {
+                    method: 'POST',
+                    headers,
+                    body: JSON.stringify({
+                      contents: [{ role: 'user', parts: [{ text: 'Reply with the word OK.' }] }],
+                      generationConfig: { maxOutputTokens: 1024, ...config },
+                    }),
+                    signal: AbortSignal.timeout(45000),
+                  });
+                  const body = await response.json().catch(() => ({}));
+                  const detail = body.error ? body.error.message : (body.candidates && body.candidates[0] && body.candidates[0].finishReason) || '';
+                  return `${model} ${label} status=${response.status} ${Date.now() - start}ms ${clean(detail)}`;
+                } catch (error) {
+                  return `${model} ${label} error ${Date.now() - start}ms ${clean(error.name + ': ' + error.message)} ${clean((error.cause && error.cause.code) || '')}`;
+                }
+              };
+              const results = await Promise.all([
+                ask('gemini-3.8-flash', 'json', json),
+                ask('gemini-3.8-flash', 'plain', {}),
+                ask('gemini-helium', 'json', json),
+                ask('gemini-helium', 'plain', {}),
+                ask('gemini-3.6-flash', 'json', json),
+                ask('gemini-3.5-flash-lite', 'json', json),
+              ]);
+              console.log(results.join('\n'));
+            })().catch((error) => console.log('script error', String(error && error.message).slice(0, 200)));
+            JS
+            note "gemini" "$(docker exec -i -w /app researchers-api node - < /tmp/gemini-check.js 2>&1)"
+            rm -f /tmp/gemini-check.js
